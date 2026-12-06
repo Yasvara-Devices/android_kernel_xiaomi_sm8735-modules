@@ -317,12 +317,12 @@ int dsi_display_set_backlight(struct drm_connector *connector,
 		!panel->mi_cfg.fullscreen_aod_status &&
 		(dsi_display->panel->power_mode == SDE_MODE_DPMS_LP1 ||
 		dsi_display->panel->power_mode == SDE_MODE_DPMS_LP2)) {
-		panel->mi_cfg.last_bl_level = bl_lvl;
 		if (panel->mi_cfg.fp_unlock_success == true || bl_lvl == 0) {
 			DSI_INFO("fp_unlock_success or set bl 0 in doze,skip set backlight");
 			mutex_unlock(&panel->mi_cfg.doze_lock);
 			return 0;
 		}
+		panel->mi_cfg.last_bl_level = bl_lvl;
 		rc = mi_dsi_panel_set_doze_brightness(panel,
 					bl_lvl > 150 ? DOZE_BRIGHTNESS_HBM : DOZE_BRIGHTNESS_LBM);
 		if (rc) {
@@ -1715,6 +1715,7 @@ int dsi_display_set_power(struct drm_connector *connector,
 {
 	struct dsi_display *display = disp;
 	int rc = 0;
+	int prev_power_mode;
 
 	if (!display || !display->panel) {
 		DSI_ERR("invalid display/panel\n");
@@ -1726,43 +1727,81 @@ int dsi_display_set_power(struct drm_connector *connector,
 	DISP_TIME_INFO("Display (%s), Power mode (%s)\n", display->display_type,
 			get_display_power_mode_name(power_mode));
 #endif
+	prev_power_mode = display->panel->power_mode;
 	switch (power_mode) {
 	case SDE_MODE_DPMS_LP1:
-#ifdef MI_DISPLAY_MODIFY
-		display->panel->power_mode = power_mode;
-#endif
-		if (display->panel->power_mode == SDE_MODE_DPMS_LP2) {
+		if (prev_power_mode == SDE_MODE_DPMS_LP2) {
 			if (dsi_display_set_lp2_load(display, false))
 				DSI_WARN("Failed to remove load of lp2 state\n");
 		}
 
 		rc = dsi_panel_set_lp1(display->panel);
 #ifdef MI_DISPLAY_MODIFY
-		if (display->panel->panel_mode == DSI_OP_VIDEO_MODE) {
-			pm_stay_awake(&display->pdev->dev);
+		if (!rc) {
+			/* One stay for the whole AOD visit. LP1<->LP2 must not count twice. */
+			if (display->panel->panel_mode == DSI_OP_VIDEO_MODE &&
+				prev_power_mode != SDE_MODE_DPMS_LP1 &&
+				prev_power_mode != SDE_MODE_DPMS_LP2)
+				pm_stay_awake(&display->pdev->dev);
+			display->panel->power_mode = power_mode;
+			mi_dsi_display_wakeup_pending_doze_work(display);
+			if (!display->panel->mi_cfg.fullscreen_aod_status &&
+				display->panel->mi_cfg.panel_state == PANEL_STATE_ON) {
+				mi_dsi_panel_set_doze_brightness(display->panel,
+					display->panel->mi_cfg.doze_brightness);
+			}
+			if (display->panel->panel_mode == DSI_OP_VIDEO_MODE &&
+				(mi_get_panel_id_by_dsi_panel(display->panel) == O10U_PANEL_PA ||
+				 mi_get_panel_id_by_dsi_panel(display->panel) == O10U_PANEL_PB)) {
+				mutex_lock(&display->panel->panel_lock);
+				dsi_panel_video_mode_post_aod_locked(display->panel);
+				mutex_unlock(&display->panel->panel_lock);
+			}
 		}
 #endif
 		break;
 	case SDE_MODE_DPMS_LP2:
 #ifdef MI_DISPLAY_MODIFY
+		/* Expose LP2 to dsi_panel_set_lp2() -> mi_dsi_panel_set_doze_brightness()
+		 * so DOZE_TO_NORMAL resolves to a non-zero AOD DBV before 0x39 enters idle. */
 		display->panel->power_mode = power_mode;
 #endif
 		rc = dsi_panel_set_lp2(display->panel);
-		if (dsi_display_set_lp2_load(display, true))
+#ifdef MI_DISPLAY_MODIFY
+		if (rc) {
+			display->panel->power_mode = prev_power_mode;
+		} else {
+			if (display->panel->panel_mode == DSI_OP_VIDEO_MODE &&
+				prev_power_mode != SDE_MODE_DPMS_LP1 &&
+				prev_power_mode != SDE_MODE_DPMS_LP2)
+				pm_stay_awake(&display->pdev->dev);
+			mi_dsi_display_wakeup_pending_doze_work(display);
+			if (display->panel->panel_mode == DSI_OP_VIDEO_MODE &&
+				(mi_get_panel_id_by_dsi_panel(display->panel) == O10U_PANEL_PA ||
+				 mi_get_panel_id_by_dsi_panel(display->panel) == O10U_PANEL_PB)) {
+				mutex_lock(&display->panel->panel_lock);
+				dsi_panel_video_mode_post_aod_locked(display->panel);
+				mutex_unlock(&display->panel->panel_lock);
+			}
+		}
+#endif
+		if (!rc && dsi_display_set_lp2_load(display, true))
 			DSI_WARN("Failed to set load for lp2 state\n");
 
 		break;
 	case SDE_MODE_DPMS_ON:
-		if (display->panel->power_mode == SDE_MODE_DPMS_LP2) {
+		if (prev_power_mode == SDE_MODE_DPMS_LP2) {
 			if (dsi_display_set_lp2_load(display, false))
 				DSI_WARN("Failed to remove load of lp2 state\n");
 		}
 
-		if ((display->panel->power_mode == SDE_MODE_DPMS_LP1) ||
-			(display->panel->power_mode == SDE_MODE_DPMS_LP2))
+		if ((prev_power_mode == SDE_MODE_DPMS_LP1) ||
+			(prev_power_mode == SDE_MODE_DPMS_LP2))
 			rc = dsi_panel_set_nolp(display->panel);
 
 #ifdef MI_DISPLAY_MODIFY
+		if (mi_disp_lhbm_fod_enabled(display->panel))
+			mi_disp_lhbm_fod_allow_tx_lhbm(display, true);
 		if (display->panel->panel_mode == DSI_OP_VIDEO_MODE) {
 			pm_relax(&display->pdev->dev);
 		}
@@ -8041,7 +8080,7 @@ int dsi_display_get_modes_helper(struct dsi_display *display,
 			if (mi_get_panel_id_by_dsi_panel(display->panel) == O10U_PANEL_PA ||
 				mi_get_panel_id_by_dsi_panel(display->panel) == O10U_PANEL_PB) {
 				if (sub_mode->timing.refresh_rate == 30) {
-					fps_type->type= DSI_DFPS_IMMEDIATE_HFP;
+					fps_type->type = DSI_DFPS_IMMEDIATE_HFP;
 				} else {
 					fps_type->type = DSI_DFPS_IMMEDIATE_VFP;
 				}

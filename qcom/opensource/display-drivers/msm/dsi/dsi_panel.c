@@ -5800,9 +5800,14 @@ int dsi_panel_set_nolp(struct dsi_panel *panel)
 	}
 #endif
 exit:
-	mutex_unlock(&panel->panel_lock);
 #ifdef MI_DISPLAY_MODIFY
 	panel->mi_cfg.panel_state = PANEL_STATE_ON;
+	panel->mi_cfg.doze_brightness = DOZE_TO_NORMAL;
+	panel->mi_cfg.aod_enter_flags = false;
+	panel->mi_cfg.aod_exit_flags = false;
+#endif
+	mutex_unlock(&panel->panel_lock);
+#ifdef MI_DISPLAY_MODIFY
 	DISP_TIME_INFO("%s panel: DSI_CMD_SET_NOLP\n", panel->type);
 #endif
 	return rc;
@@ -6557,6 +6562,9 @@ int dsi_panel_disable(struct dsi_panel *panel)
 	mi_cfg->dimming_state = STATE_NONE;
 	mi_cfg->fp_unlock_success = false;
 	panel->mi_cfg.panel_state = PANEL_STATE_OFF;
+	mi_cfg->doze_brightness = DOZE_TO_NORMAL;
+	mi_cfg->aod_enter_flags = false;
+	mi_cfg->aod_exit_flags = false;
 	mi_cfg->is_peak_hdr = false;
 	panel->mi_cfg.mafr_enable_flag_ = false;
 	panel->mi_cfg.mafr_debug_switch = false;
@@ -6700,6 +6708,26 @@ int dsi_panel_video_mode_post_aod_locked(struct dsi_panel *panel)
 		panel->mi_cfg.aod_enter_flags &&
 		(panel->power_mode == SDE_MODE_DPMS_LP1 ||
 		panel->power_mode == SDE_MODE_DPMS_LP2)){
+		if (!panel->mi_cfg.fullscreen_aod_status &&
+			panel->mi_cfg.panel_state == PANEL_STATE_ON) {
+			u32 doze_bl = panel->mi_cfg.doze_brightness;
+			if (doze_bl == DOZE_TO_NORMAL) {
+				if (panel->mi_cfg.sf_set_doze_brightness &&
+					panel->mi_cfg.last_bl_level > 150)
+					doze_bl = DOZE_BRIGHTNESS_HBM;
+				else
+					doze_bl = DOZE_BRIGHTNESS_LBM;
+			}
+			if (doze_bl == DOZE_BRIGHTNESS_HBM) {
+				panel->mi_cfg.panel_state = PANEL_STATE_DOZE_HIGH;
+				dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_MI_DOZE_HBM, false);
+			} else {
+				panel->mi_cfg.panel_state = PANEL_STATE_DOZE_LOW;
+				dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_MI_DOZE_LBM, false);
+			}
+			panel->mi_cfg.last_doze_brightness = panel->mi_cfg.doze_brightness;
+			panel->mi_cfg.doze_brightness = doze_bl;
+		}
 		rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_MI_AOD_ENTER, false);
 		panel->mi_cfg.aod_enter_flags = false;
 		DISP_TIME_INFO("%s panel-enter aod: cur_fps = %d, "

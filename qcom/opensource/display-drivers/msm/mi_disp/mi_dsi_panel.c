@@ -603,10 +603,12 @@ bool is_backlight_set_skip(struct dsi_panel *panel, u32 bl_lvl)
 		DISP_DEBUG("[%s] skip set backlight %d due to DC on\n",
 			   panel->type, bl_lvl);
 		return true;
-	} else if (panel->power_mode == SDE_MODE_DPMS_LP1) {
+	} else if (panel->power_mode == SDE_MODE_DPMS_LP1 ||
+		   panel->power_mode == SDE_MODE_DPMS_LP2) {
 		if (bl_lvl == 0) {
-			DISP_INFO("[%s] skip set backlight %d due to LP1 on\n",
-				  panel->type, bl_lvl);
+			DISP_INFO("[%s] skip set backlight %d due to LP%d on\n",
+				  panel->type, bl_lvl,
+				  panel->power_mode == SDE_MODE_DPMS_LP1 ? 1 : 2);
 			return true;
 		}
 		return false;
@@ -1169,6 +1171,15 @@ int mi_dsi_panel_set_doze_brightness(struct dsi_panel *panel,
 			panel->type, doze_brightness);
 	} else if (panel->mi_cfg.panel_state == PANEL_STATE_ON ||
 		   mi_cfg->doze_brightness != doze_brightness) {
+		if (doze_brightness == DOZE_TO_NORMAL &&
+		    (panel->power_mode == SDE_MODE_DPMS_LP1 ||
+		     panel->power_mode == SDE_MODE_DPMS_LP2)) {
+			if (mi_cfg->sf_set_doze_brightness &&
+			    mi_cfg->last_bl_level > 150)
+				doze_brightness = DOZE_BRIGHTNESS_HBM;
+			else
+				doze_brightness = DOZE_BRIGHTNESS_LBM;
+		}
 		if (doze_brightness == DOZE_BRIGHTNESS_HBM) {
 			panel->mi_cfg.panel_state = PANEL_STATE_DOZE_HIGH;
 			rc = dsi_panel_tx_cmd_set(
@@ -1192,6 +1203,12 @@ int mi_dsi_panel_set_doze_brightness(struct dsi_panel *panel,
 		mi_cfg->doze_brightness = doze_brightness;
 		DISP_TIME_INFO("[%s] set doze brightness to %s\n", panel->type,
 			       get_doze_brightness_name(doze_brightness));
+		if (panel->panel_mode == DSI_OP_VIDEO_MODE &&
+		    mi_cfg->aod_enter_flags &&
+		    (mi_get_panel_id_by_dsi_panel(panel) == O10U_PANEL_PA ||
+		     mi_get_panel_id_by_dsi_panel(panel) == O10U_PANEL_PB)) {
+			dsi_panel_video_mode_post_aod_locked(panel);
+		}
 	} else {
 		DISP_INFO("[%s] %s has been set, skip\n", panel->type,
 			  get_doze_brightness_name(doze_brightness));
@@ -3027,6 +3044,12 @@ int mi_dsi_panel_set_nolp_locked(struct dsi_panel *panel)
 	}
 
 	rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_NOLP, false);
+	if (!rc &&
+	    (mi_get_panel_id(panel->mi_cfg.mi_panel_id) == O10U_PANEL_PA ||
+	     mi_get_panel_id(panel->mi_cfg.mi_panel_id) == O10U_PANEL_PB) &&
+	    panel->mi_cfg.last_bl_level > 0) {
+		dsi_panel_update_backlight(panel, panel->mi_cfg.last_bl_level);
+	}
 exit:
 	panel->power_mode = SDE_MODE_DPMS_ON;
 

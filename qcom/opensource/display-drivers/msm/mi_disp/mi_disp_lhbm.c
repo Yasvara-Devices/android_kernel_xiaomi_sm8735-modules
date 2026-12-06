@@ -378,6 +378,12 @@ static int mi_disp_lhbm_fod_set_disp_param(struct disp_lhbm_fod *lhbm_fod,
 	rc = mi_dsi_panel_set_lhbm_fod_locked(panel, &ctl);
 
 	mi_cfg->feature_val[DISP_FEATURE_LOCAL_HBM] = ctl.feature_val;
+	if (!is_hbm_fod_on(panel) &&
+	    panel->panel_mode == DSI_OP_VIDEO_MODE &&
+	    (mi_get_panel_id_by_dsi_panel(panel) == O10U_PANEL_PA ||
+	     mi_get_panel_id_by_dsi_panel(panel) == O10U_PANEL_PB)) {
+		dsi_panel_video_mode_post_aod_locked(panel);
+	}
 	mutex_unlock(&panel->panel_lock);
 
 end:
