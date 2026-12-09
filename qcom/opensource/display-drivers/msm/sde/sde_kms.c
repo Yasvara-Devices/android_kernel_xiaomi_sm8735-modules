@@ -3612,6 +3612,44 @@ static int sde_kms_check_secure_transition(struct msm_kms *kms,
 	sde_kms = to_sde_kms(kms);
 	dev = sde_kms->dev;
 
+	/*
+	 * Zero-overhead non-secure fast path: if no plane or CRTC in this
+	 * commit enters, uses, or leaves a secure translation/security mode,
+	 * skip the global crtc_list and per-plane mode scans. Widevine L1
+	 * enter/active/exit commits immediately fall through to the full check.
+	 */
+	{
+		struct drm_plane *plane;
+		struct drm_plane_state *old_ps, *new_ps;
+		struct drm_crtc_state *old_cs, *new_cs;
+		bool any_secure = false;
+
+		for_each_oldnew_crtc_in_state(state, crtc, old_cs, new_cs, i) {
+			if (sde_crtc_get_property(to_sde_crtc_state(new_cs),
+					CRTC_PROP_SECURITY_LEVEL) != SDE_DRM_SEC_NON_SEC ||
+				sde_crtc_get_property(to_sde_crtc_state(old_cs),
+					CRTC_PROP_SECURITY_LEVEL) != SDE_DRM_SEC_NON_SEC) {
+				any_secure = true;
+				break;
+			}
+		}
+		if (!any_secure) {
+			for_each_oldnew_plane_in_state(state, plane, old_ps, new_ps, i) {
+				if (sde_plane_get_property(to_sde_plane_state(new_ps),
+						PLANE_PROP_FB_TRANSLATION_MODE) !=
+						SDE_DRM_FB_NON_SEC ||
+					sde_plane_get_property(to_sde_plane_state(old_ps),
+						PLANE_PROP_FB_TRANSLATION_MODE) !=
+						SDE_DRM_FB_NON_SEC) {
+					any_secure = true;
+					break;
+				}
+			}
+		}
+		if (likely(!any_secure))
+			return 0;
+	}
+
 	/* iterate state object for active secure/non-secure crtc */
 	for_each_new_crtc_in_state(state, crtc, crtc_state, i) {
 		if (!crtc_state->active)

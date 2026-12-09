@@ -329,7 +329,20 @@ static void _sde_plane_set_qos_lut(struct drm_plane *plane,
 	}
 
 	if (psde->is_rt_pipe) {
-		fmt = sde_get_sde_format_ext(fb->format->format, fb->modifier);
+		if (likely(psde->cached_fmt &&
+				psde->cached_fourcc == fb->format->format &&
+				psde->cached_modifier == fb->modifier &&
+				!memcmp(psde->cached_pitches, fb->pitches,
+					sizeof(psde->cached_pitches)))) {
+			fmt = psde->cached_fmt;
+		} else {
+			fmt = sde_get_sde_format_ext(fb->format->format, fb->modifier);
+			psde->cached_fmt = fmt;
+			psde->cached_fourcc = fb->format->format;
+			psde->cached_modifier = fb->modifier;
+			memcpy(psde->cached_pitches, fb->pitches,
+				sizeof(psde->cached_pitches));
+		}
 	        inline_rot = (pstate->rotation & DRM_MODE_ROTATE_90);
 
 		if (inline_rot && SDE_IS_IN_ROT_RESTRICTED_FMT(psde->catalog, fmt))
@@ -2208,6 +2221,17 @@ static int sde_plane_prepare_fb(struct drm_plane *plane,
 	 */
 	mode = sde_plane_get_property(pstate, PLANE_PROP_FB_TRANSLATION_MODE);
 	if (mode != SDE_DRM_FB_SEC_DIR_TRANS) {
+		if (unlikely(!psde->cached_fmt ||
+				psde->cached_fourcc != fb->format->format ||
+				psde->cached_modifier != fb->modifier ||
+				memcmp(psde->cached_pitches, fb->pitches,
+					sizeof(psde->cached_pitches)))) {
+			psde->cached_fmt = to_sde_format(msm_framebuffer_format(fb));
+			psde->cached_fourcc = fb->format->format;
+			psde->cached_modifier = fb->modifier;
+			memcpy(psde->cached_pitches, fb->pitches,
+				sizeof(psde->cached_pitches));
+		}
 		/* validate framebuffer layout before commit */
 		ret = sde_format_populate_layout(pstate->aspace, fb, &layout);
 		if (ret) {

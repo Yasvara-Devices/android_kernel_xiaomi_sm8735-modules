@@ -6913,6 +6913,72 @@ static int _sde_crtc_atomic_check(struct drm_crtc *crtc,
 		goto end;
 	}
 
+	/*
+	 * FB/fence-only fast path (Widevine L1 safe): when plane topology, mode,
+	 * connectors, security level, and geometry are unchanged, skip
+	 * pstates/multirect kcalloc and full layout re-validation; still run
+	 * PP/CP property checks.
+	 */
+	if (likely(state->state && !state->mode_changed && !state->active_changed &&
+			!state->connectors_changed && !cstate->bw_control &&
+			!cstate->cwb_enc_mask && cstate->num_connectors > 0)) {
+		struct drm_crtc_state *old_state =
+			drm_atomic_get_old_crtc_state(state->state, crtc);
+		if (old_state && old_state->enable && old_state->active &&
+				old_state->plane_mask == state->plane_mask &&
+				state->plane_mask != 0 &&
+				to_sde_crtc_state(old_state)->num_dim_layers ==
+					cstate->num_dim_layers &&
+				sde_crtc_get_property(cstate, CRTC_PROP_SECURITY_LEVEL) ==
+					sde_crtc_get_property(to_sde_crtc_state(old_state),
+						CRTC_PROP_SECURITY_LEVEL)) {
+			struct drm_plane *plane;
+			struct drm_plane_state *old_ps, *new_ps;
+			bool fast_ok = true;
+			int pi;
+
+			for_each_oldnew_plane_in_state(state->state, plane, old_ps, new_ps, pi) {
+				if (new_ps->crtc != crtc && old_ps->crtc != crtc)
+					continue;
+				if (new_ps->crtc != old_ps->crtc || !new_ps->fb || !old_ps->fb) {
+					fast_ok = false;
+					break;
+				}
+				if (to_sde_plane_state(new_ps)->dirty ||
+						sde_plane_get_property(
+							to_sde_plane_state(new_ps),
+							PLANE_PROP_FB_TRANSLATION_MODE) !=
+						sde_plane_get_property(
+							to_sde_plane_state(old_ps),
+							PLANE_PROP_FB_TRANSLATION_MODE) ||
+						new_ps->src_x != old_ps->src_x ||
+						new_ps->src_y != old_ps->src_y ||
+						new_ps->src_w != old_ps->src_w ||
+						new_ps->src_h != old_ps->src_h ||
+						new_ps->crtc_x != old_ps->crtc_x ||
+						new_ps->crtc_y != old_ps->crtc_y ||
+						new_ps->crtc_w != old_ps->crtc_w ||
+						new_ps->crtc_h != old_ps->crtc_h ||
+						new_ps->rotation != old_ps->rotation ||
+						new_ps->fb->format->format !=
+							old_ps->fb->format->format ||
+						new_ps->fb->modifier != old_ps->fb->modifier ||
+						new_ps->fb->width != old_ps->fb->width ||
+						new_ps->fb->height != old_ps->fb->height ||
+						memcmp(new_ps->fb->pitches, old_ps->fb->pitches,
+							sizeof(new_ps->fb->pitches))) {
+					fast_ok = false;
+					break;
+				}
+			}
+
+			if (fast_ok) {
+				rc = sde_cp_crtc_check_properties(crtc, state);
+				goto end;
+			}
+		}
+	}
+
 	pstates = kcalloc(SDE_PSTATES_MAX,
 			sizeof(struct plane_state), GFP_KERNEL);
 

@@ -95,6 +95,12 @@ struct sde_plane {
 	struct drm_property_blob *blob_info;
 	struct drm_property_blob *blob_rot_caps;
 
+	/* per-plane format lookup cache for steady-state FB swaps */
+	const struct sde_format *cached_fmt;
+	uint32_t cached_fourcc;
+	uint64_t cached_modifier;
+	uint32_t cached_pitches[4];
+
 	/* debugfs related stuff */
 	struct dentry *debugfs_root;
 	bool debugfs_default_scale;
