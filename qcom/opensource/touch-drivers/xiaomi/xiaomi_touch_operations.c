@@ -56,6 +56,12 @@ static int xiaomi_touch_dev_release(struct inode *inode, struct file *file)
 
 release_end:
 	xiaomi_touch->use_count--;
+	if (xiaomi_touch->use_count == 0) {
+		s8 id;
+
+		for (id = 0; id < MAX_TOUCH_PANEL_COUNT; id++)
+			xiaomi_touch_set_finger_qos(id, false);
+	}
 	LOG_DEBUG(
 		"close xiaomi_touch sucess! private data is %p, open count %d",
 		client_private_data, xiaomi_touch->use_count);

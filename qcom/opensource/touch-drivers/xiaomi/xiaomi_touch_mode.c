@@ -1146,6 +1146,10 @@ int xiaomi_touch_mode(private_data_t *client_private_data, u32 user_size,
 			if (common_data.mode == Touch_Palm_Sensor) {
 				update_palm_sensor_value(
 					common_data.data_buf[0]);
+			} else if (common_data.mode == Touch_Boost_EN) {
+				xiaomi_touch_set_finger_qos(
+					common_data.touch_id,
+					!!common_data.data_buf[0]);
 			}
 			mutex_unlock(&ioctl_operation_mutex);
 			return 0;

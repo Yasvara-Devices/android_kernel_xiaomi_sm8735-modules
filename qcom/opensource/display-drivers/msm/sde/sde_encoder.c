@@ -7216,10 +7216,10 @@ int sde_encoder_vid_wait_for_active(
 {
 	struct drm_display_mode mode;
 	struct sde_encoder_virt *sde_enc = NULL;
-	u32 ln_cnt, min_ln_cnt, active_mark_region;
-	u32 i, retry = 150;
-	struct sde_connector *sde_conn = NULL;
-	struct dsi_display *display = NULL;
+	int ln_cnt;
+	u32 min_ln_cnt, active_mark_region, vrefresh, frame_us;
+	u32 i, retry;
+
 	if (!drm_enc) {
 		SDE_ERROR("invalid encoder\n");
 		return -EINVAL;
@@ -7228,25 +7228,38 @@ int sde_encoder_vid_wait_for_active(
 	sde_enc = to_sde_encoder_virt(drm_enc);
 	for (i = 0; i < sde_enc->num_phys_encs; i++) {
 		struct sde_encoder_phys *phys = sde_enc->phys_encs[i];
-		if (sde_encoder_is_dsi_display(drm_enc)) {
-			sde_conn = to_sde_connector(phys->connector);
-			display = (struct dsi_display *)sde_conn->display;
-		}
+
 		if (!phys || (phys->ops.is_master && !phys->ops.is_master(phys)))
 			continue;
 
+		if (!phys->ops.get_line_count)
+			return -EINVAL;
+
 		mode = phys->cached_mode;
-		min_ln_cnt = (mode.vtotal - mode.vsync_start) +
-			(mode.vsync_end - mode.vsync_start);
+		if (mode.vtotal <= mode.vsync_start || !mode.vdisplay)
+			return -EINVAL;
 
-		active_mark_region = mode.vdisplay + min_ln_cnt - mode.vdisplay / 4;
+		/*
+		 * DPU INTF line counter starts at VSYNC (line 0):
+		 *   vsync_pulse_width + v_back_porch
+		 *     = (vsync_end - vsync_start) + (vtotal - vsync_end)
+		 *     = vtotal - vsync_start
+		 */
+		min_ln_cnt = mode.vtotal - mode.vsync_start;
+		active_mark_region = min_ln_cnt + mode.vdisplay - (mode.vdisplay / 4);
 
-		while (retry) {
+		vrefresh = drm_mode_vrefresh(&mode);
+		frame_us = vrefresh ? DIV_ROUND_UP(1000000U, vrefresh) : 16667U;
+		retry = clamp_t(u32, DIV_ROUND_UP(frame_us, 200U), 50U, 150U);
+
+		while (retry--) {
 			ln_cnt = phys->ops.get_line_count(phys);
-			if ((ln_cnt > min_ln_cnt) && (ln_cnt < active_mark_region))
+			if (ln_cnt < 0)
+				return ln_cnt;
+			if (((u32)ln_cnt >= min_ln_cnt) &&
+			    ((u32)ln_cnt < active_mark_region))
 				return 0;
-			udelay(200);
-			retry--;
+			usleep_range(150, 250);
 		}
 	}
 

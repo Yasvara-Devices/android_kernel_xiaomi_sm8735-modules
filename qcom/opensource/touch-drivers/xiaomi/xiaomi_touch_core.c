@@ -789,6 +789,7 @@ static void xiaomi_touch_suspend_work(struct work_struct *work)
 #endif
 #endif
 	xiaomi_touch_data->is_suspend = true;
+	xiaomi_touch_set_finger_qos(touch_id, false);
 	/* other suspend to do */
 }
 
@@ -824,6 +825,7 @@ static void xiaomi_touch_suspend_tddi(s8 touch_id)
 			       &value);
 #endif
 	xiaomi_touch_data->is_suspend = true;
+	xiaomi_touch_set_finger_qos(touch_id, false);
 	/* other suspend to do */
 }
 #endif

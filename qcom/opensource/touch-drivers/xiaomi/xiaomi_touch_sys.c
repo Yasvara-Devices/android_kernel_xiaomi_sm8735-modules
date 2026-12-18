@@ -839,8 +839,27 @@ CREATE_ATTR(
 		if (touch_finger_status == input)
 			return count;
 		touch_finger_status = input;
+		xiaomi_touch_set_finger_qos(TOUCH_ID, !!input);
 		sysfs_notify(&xiaomi_touch_dev->kobj, NULL,
 			     "touch_finger_status");
+
+		return count;
+	});
+
+CREATE_ATTR(
+	touch_evdev_bypass,
+	{
+		return snprintf(buf, PAGE_SIZE, "%d\n",
+				xiaomi_touch_get_evdev_bypass(TOUCH_ID) ? 1 : 0);
+	},
+	{
+		int input;
+
+		if (kstrtoint(buf, 0, &input))
+			return -EINVAL;
+		if (input != 0 && input != 1)
+			return -EINVAL;
+		xiaomi_touch_set_evdev_bypass(TOUCH_ID, !!input);
 
 		return count;
 	});
@@ -1020,6 +1039,7 @@ static struct attribute *touch_attr_group[] = {
 	&dev_attr_touch_thp_ic_cmd_data.attr,
 	&dev_attr_touch_thp_ic_cmd.attr,
 	&dev_attr_touch_finger_status.attr,
+	&dev_attr_touch_evdev_bypass.attr,
 	&dev_attr_gamespace_touch_profile.attr,
 	&dev_attr_gamespace_touch_capabilities.attr,
 	&dev_attr_gamespace_touch_stats.attr,

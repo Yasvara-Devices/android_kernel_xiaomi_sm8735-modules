@@ -469,6 +469,9 @@ struct input_dev *register_xiaomi_stylus_input_dev(s8 touch_id, int max_x,
 void unregister_xiaomi_stylus_input_dev(s8 touch_id);
 int report_touch_event(s8 touch_id, u8 event_count);
 dma_addr_t get_report_point_info_phy_addr(void);
+void xiaomi_touch_set_finger_qos(s8 touch_id, bool active);
+void xiaomi_touch_set_evdev_bypass(s8 touch_id, bool bypass);
+bool xiaomi_touch_get_evdev_bypass(s8 touch_id);
 
 /* GameSpace's real input-side accidental-touch filter. */
 bool xiaomi_touch_filter_should_suppress(s8 touch_id, int slot, bool is_up,

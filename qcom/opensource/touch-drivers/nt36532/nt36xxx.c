@@ -2593,7 +2593,6 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 	int32_t crc_len;
 	int32_t crc_r_len;
 	struct tp_frame *tp_frame = (struct tp_frame *)get_raw_data_base(0);
-	struct timespec64 time;
 	uint8_t *frame_data_packet;
 #endif
 
@@ -2745,10 +2744,9 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 		}
 	}
 #endif
-	/* copy data */
-	ktime_get_real_ts64(&time);
+	/* copy data with CLOCK_MONOTONIC capture timestamp matching Android InputReader/Choreographer */
+	tp_frame->time_ns = ktime_get_ns();
 	memcpy(tp_frame->tp_raw, frame_data_packet, ts->frame_len);
-	tp_frame->time_ns = timespec64_to_ns(&time);
 	tp_frame->fod_pressed = 0;
 	tp_frame->fod_trackingId = 0;
 	tp_frame->frame_cnt = thp_cnt++;
@@ -4207,6 +4205,7 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 	ts->input_dev->id.bustype = BUS_SPI;
 
 	//---register input device---
+	input_set_events_per_packet(ts->input_dev, 1024);
 	ret = input_register_device(ts->input_dev);
 	if (ret) {
 		NVT_ERR("register input device (%s) failed. ret=%d\n",

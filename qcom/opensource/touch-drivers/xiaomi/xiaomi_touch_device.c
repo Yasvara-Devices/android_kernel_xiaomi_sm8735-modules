@@ -3,11 +3,20 @@
 #include <linux/input.h>
 #include <linux/input/mt.h>
 #include <linux/sched.h>
+#include <linux/cpufreq.h>
+#include <linux/ktime.h>
+#include <linux/pm_qos.h>
+#include <linux/workqueue.h>
+#include <linux/bitops.h>
 
 #include "xiaomi_touch.h"
 
 #define DEVICE_NAME_LEN_MAX 64
 #define XIAOMI_TOUCH_VENDOR_ID 0x06C2
+#define XIAOMI_TOUCH_DMA_LATENCY_US 100
+#define XIAOMI_TOUCH_INPUT_BOOST_FREQ_KHZ 1075200
+#define XIAOMI_TOUCH_INPUT_BOOST_MS 40
+#define XIAOMI_TOUCH_INPUT_BOOST_MIN_INTERVAL_NS (150ULL * NSEC_PER_MSEC)
 
 typedef enum {
 	ACTION_DOWN = 0,
@@ -60,6 +69,101 @@ typedef struct hal_report_piont {
 static struct input_dev *input_devs[MAX_TOUCH_PANEL_COUNT];
 static struct input_dev *stylus_input_devs[MAX_TOUCH_PANEL_COUNT];
 static struct mutex ts_report_mutex[MAX_TOUCH_PANEL_COUNT];
+
+static struct pm_qos_request touch_qos_req[MAX_TOUCH_PANEL_COUNT];
+static bool touch_qos_added[MAX_TOUCH_PANEL_COUNT];
+static bool touch_qos_active[MAX_TOUCH_PANEL_COUNT];
+static DEFINE_MUTEX(touch_qos_mutex);
+static bool touch_evdev_bypass[MAX_TOUCH_PANEL_COUNT];
+
+static struct freq_qos_request touch_freq_qos_req;
+static bool touch_freq_qos_added;
+static DEFINE_MUTEX(touch_freq_qos_mutex);
+static u64 touch_last_boost_ns;
+
+static void xiaomi_touch_boost_rem_work_fn(struct work_struct *work)
+{
+	mutex_lock(&touch_freq_qos_mutex);
+	if (touch_freq_qos_added)
+		freq_qos_update_request(&touch_freq_qos_req,
+					FREQ_QOS_MIN_DEFAULT_VALUE);
+	mutex_unlock(&touch_freq_qos_mutex);
+}
+static DECLARE_DELAYED_WORK(touch_boost_rem_work,
+			    xiaomi_touch_boost_rem_work_fn);
+
+static void xiaomi_touch_boost_work_fn(struct work_struct *work)
+{
+	struct cpufreq_policy *policy;
+
+	mutex_lock(&touch_freq_qos_mutex);
+	if (!touch_freq_qos_added) {
+		policy = cpufreq_cpu_get(0);
+		if (policy) {
+			if (freq_qos_add_request(
+				    &policy->constraints, &touch_freq_qos_req,
+				    FREQ_QOS_MIN,
+				    FREQ_QOS_MIN_DEFAULT_VALUE) >= 0)
+				touch_freq_qos_added = true;
+			cpufreq_cpu_put(policy);
+		}
+	}
+	if (touch_freq_qos_added) {
+		freq_qos_update_request(&touch_freq_qos_req,
+					XIAOMI_TOUCH_INPUT_BOOST_FREQ_KHZ);
+		mod_delayed_work(system_highpri_wq, &touch_boost_rem_work,
+				 msecs_to_jiffies(XIAOMI_TOUCH_INPUT_BOOST_MS));
+	}
+	mutex_unlock(&touch_freq_qos_mutex);
+}
+static DECLARE_WORK(touch_boost_work, xiaomi_touch_boost_work_fn);
+
+void xiaomi_touch_set_finger_qos(s8 touch_id, bool active)
+{
+	bool schedule_boost = false;
+
+	if (IS_TOUCH_ID_INVALID(touch_id))
+		return;
+
+	mutex_lock(&touch_qos_mutex);
+	if (active) {
+		u64 now_ns = ktime_get_ns();
+
+		if (!touch_qos_added[touch_id]) {
+			cpu_latency_qos_add_request(&touch_qos_req[touch_id],
+						    XIAOMI_TOUCH_DMA_LATENCY_US);
+			touch_qos_added[touch_id] = true;
+			touch_qos_active[touch_id] = true;
+		} else if (!touch_qos_active[touch_id]) {
+			cpu_latency_qos_update_request(&touch_qos_req[touch_id],
+						       XIAOMI_TOUCH_DMA_LATENCY_US);
+			touch_qos_active[touch_id] = true;
+		}
+		if (now_ns - touch_last_boost_ns >=
+		    XIAOMI_TOUCH_INPUT_BOOST_MIN_INTERVAL_NS) {
+			touch_last_boost_ns = now_ns;
+			schedule_boost = true;
+		}
+	} else {
+		if (touch_qos_added[touch_id] && touch_qos_active[touch_id]) {
+			cpu_latency_qos_update_request(&touch_qos_req[touch_id],
+						       PM_QOS_DEFAULT_VALUE);
+			touch_qos_active[touch_id] = false;
+		}
+	}
+	mutex_unlock(&touch_qos_mutex);
+
+	if (schedule_boost)
+		queue_work(system_highpri_wq, &touch_boost_work);
+}
+
+bool xiaomi_touch_get_evdev_bypass(s8 touch_id)
+{
+	if (IS_TOUCH_ID_INVALID(touch_id))
+		return false;
+
+	return READ_ONCE(touch_evdev_bypass[touch_id]);
+}
 
 static void *report_point_mmap_base = NULL;
 static dma_addr_t report_point_phy_base = 0;
@@ -168,16 +272,53 @@ EXPORT_SYMBOL_GPL(register_xiaomi_input_dev);
 
 void unregister_xiaomi_input_dev(s8 touch_id)
 {
-	struct input_dev *input_dev = input_devs[touch_id];
+	struct input_dev *input_dev;
+
+	if (IS_TOUCH_ID_INVALID(touch_id)) {
+		LOG_ERROR("touch id %d is invalid", touch_id);
+		return;
+	}
+
+	input_dev = input_devs[touch_id];
 
 	if (!input_dev) {
 		LOG_ERROR("input device is NULL, return");
 		return;
 	}
 
+	mutex_lock(&touch_qos_mutex);
+	if (touch_qos_added[touch_id]) {
+		cpu_latency_qos_remove_request(&touch_qos_req[touch_id]);
+		touch_qos_added[touch_id] = false;
+		touch_qos_active[touch_id] = false;
+	}
+	mutex_unlock(&touch_qos_mutex);
+
 	input_unregister_device(input_dev);
 
 	input_devs[touch_id] = NULL;
+
+	{
+		bool any_left = false;
+		int i;
+
+		for (i = 0; i < MAX_TOUCH_PANEL_COUNT; i++) {
+			if (input_devs[i] != NULL) {
+				any_left = true;
+				break;
+			}
+		}
+		if (!any_left) {
+			cancel_work_sync(&touch_boost_work);
+			cancel_delayed_work_sync(&touch_boost_rem_work);
+			mutex_lock(&touch_freq_qos_mutex);
+			if (touch_freq_qos_added) {
+				freq_qos_remove_request(&touch_freq_qos_req);
+				touch_freq_qos_added = false;
+			}
+			mutex_unlock(&touch_freq_qos_mutex);
+		}
+	}
 
 	report_point_mmap_addr_release();
 	LOG_INFO("touch id %d success unregister input dev", touch_id);
@@ -277,8 +418,42 @@ EXPORT_SYMBOL_GPL(unregister_xiaomi_stylus_input_dev);
  */
 static unsigned long finger_report_point_bitmap[MAX_TOUCH_PANEL_COUNT];
 
+void xiaomi_touch_set_evdev_bypass(s8 touch_id, bool bypass)
+{
+	struct input_dev *input_dev;
+	unsigned long *slots;
+	int slot;
+
+	if (IS_TOUCH_ID_INVALID(touch_id))
+		return;
+
+	input_dev = input_devs[touch_id];
+	if (!input_dev) {
+		WRITE_ONCE(touch_evdev_bypass[touch_id], bypass);
+		return;
+	}
+
+	mutex_lock(&ts_report_mutex[touch_id]);
+	if (!touch_evdev_bypass[touch_id] && bypass) {
+		slots = &finger_report_point_bitmap[touch_id];
+		if (*slots != 0) {
+			for_each_set_bit(slot, slots, MAX_TOUCH_ID) {
+				input_mt_slot(input_dev, slot);
+				input_mt_report_slot_state(input_dev,
+							   MT_TOOL_FINGER, 0);
+			}
+			input_report_key(input_dev, BTN_TOUCH, 0);
+			input_report_key(input_dev, BTN_TOOL_FINGER, 0);
+			input_sync(input_dev);
+		}
+	}
+	WRITE_ONCE(touch_evdev_bypass[touch_id], bypass);
+	mutex_unlock(&ts_report_mutex[touch_id]);
+}
+
 static bool report_finger_event(s8 touch_id, struct input_dev *input_dev,
-				hal_report_piont_t *report_point)
+				hal_report_piont_t *report_point,
+				bool evdev_bypass)
 {
 	unsigned long *slots = &finger_report_point_bitmap[touch_id];
 	int slot = report_point->finger.prop[FINGER_SLOT];
@@ -287,6 +462,14 @@ static bool report_finger_event(s8 touch_id, struct input_dev *input_dev,
 	if (slot < 0 || slot >= MAX_TOUCH_ID) {
 		LOG_ERROR("touch id %d slot %d out of range, drop point",
 			  touch_id, slot);
+		return false;
+	}
+
+	if (evdev_bypass) {
+		if (report_point->finger.point_action != ACTION_UP)
+			__set_bit(slot, slots);
+		else
+			__clear_bit(slot, slots);
 		return false;
 	}
 
@@ -371,6 +554,9 @@ int report_touch_event(s8 touch_id, u8 event_count)
 		(hal_report_piont_t *)report_point_mmap_base;
 	bool finger_reported = false;
 	bool stylus_reported = false;
+	bool had_finger;
+	bool has_finger;
+	bool evdev_bypass;
 	int index = 0;
 
 	if (IS_TOUCH_ID_INVALID(touch_id)) {
@@ -392,6 +578,8 @@ int report_touch_event(s8 touch_id, u8 event_count)
 	stylus_input_dev = stylus_input_devs[touch_id];
 
 	mutex_lock(&ts_report_mutex[touch_id]);
+	had_finger = finger_report_point_bitmap[touch_id] != 0;
+	evdev_bypass = READ_ONCE(touch_evdev_bypass[touch_id]);
 
 	/*
 	 * No cond_resched() in this loop: it is bounded by the page above, and
@@ -407,7 +595,8 @@ int report_touch_event(s8 touch_id, u8 event_count)
 				continue;
 			}
 			finger_reported |= report_finger_event(
-				touch_id, input_dev, &event[index]);
+				touch_id, input_dev, &event[index],
+				evdev_bypass);
 		} else if (event[index].input_style == INPUT_STYLE_STYLUS) {
 			if (stylus_input_dev == NULL) {
 				LOG_INFO("touch id %d stylus input device is empty ,fail to report!",
@@ -426,10 +615,13 @@ int report_touch_event(s8 touch_id, u8 event_count)
 	 * the last loop iteration instead would strand a whole batch in the
 	 * input core's buffer any time its final point was filtered out.
 	 */
-	if (finger_reported)
+	if (finger_reported && !evdev_bypass)
 		input_sync(input_dev);
 	if (stylus_reported)
 		input_sync(stylus_input_dev);
+	has_finger = finger_report_point_bitmap[touch_id] != 0;
+	if (has_finger != had_finger)
+		xiaomi_touch_set_finger_qos(touch_id, has_finger);
 	mutex_unlock(&ts_report_mutex[touch_id]);
 	return 0;
 }
