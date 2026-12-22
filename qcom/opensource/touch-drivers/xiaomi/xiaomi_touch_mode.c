@@ -758,8 +758,12 @@ static void xiaomi_touch_get_mode_value(common_data_t *common_data)
 
 	if ((mode < Touch_Mode_NUM) && (mode >= 0)) {
 		value[0] = touch_mode[common_data->touch_id][mode][val_type];
-	} else
+	} else if (mode >= 1000) {
+		/* THP userspace-only mode range (e.g. 1011); avoid dmesg spam. */
+		value[0] = 0;
+	} else {
 		LOG_ERROR("error mode[%d]", mode);
+	}
 }
 
 static void xiaomi_touch_get_mode_all(common_data_t *common_data)
@@ -1025,6 +1029,10 @@ static void xiaomi_touch_set_mode_value(common_data_t *common_data)
 				  XIAOMI_TOUCH_DISABLE_SENSOR;
 		add_common_data_to_buf(touch_id, SET_CUR_VALUE, Touch_Suspend,
 				       1, &value);
+		break;
+	case Touch_Expert_Mode:
+		/* Handled by userspace THP ALG; record state without dmesg error spam. */
+		touch_mode[touch_id][mode][GET_CUR_VALUE] = val;
 		break;
 	case Touch_Is_In_Input_Method:
 		LOG_INFO("Touch_Is_In_Input_Method: %d", val);

@@ -2626,6 +2626,18 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 	if (READ_ONCE(ts->mdata_reading))
 		return IRQ_HANDLED;
 
+	/* P3: wait for SPI PM resume BEFORE acquiring ts->lock so mode/ioctl
+	 * callers are never stalled for up to 500ms while the IRQ thread sleeps.
+	 */
+	if (READ_ONCE(ts->dev_pm_suspend)) {
+		ret = wait_for_completion_timeout(
+			&ts->dev_pm_suspend_completion, msecs_to_jiffies(500));
+		if (!ret) {
+			printk("nvt-ts:     system(spi) can't finished resuming procedure, skip it\n");
+			return IRQ_HANDLED;
+		}
+	}
+
 	mutex_lock(&ts->lock);
 
 #if WAKEUP_GESTURE
@@ -2633,16 +2645,6 @@ static irqreturn_t nvt_ts_work_func(int irq, void *data)
 		pm_wakeup_event(&ts->client->dev, 5000);
 	}
 #endif
-
-	/* gesture mode setup */
-	if (ts->dev_pm_suspend) {
-		ret = wait_for_completion_timeout(
-			&ts->dev_pm_suspend_completion, msecs_to_jiffies(500));
-		if (!ret) {
-			printk("nvt-ts:     system(spi) can't finished resuming procedure, skip it\n");
-			goto XFER_ERROR;
-		}
-	}
 
 	/* gesture mode setup end */
 	point_data = ts->data_buf;
