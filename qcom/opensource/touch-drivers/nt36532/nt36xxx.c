@@ -4354,7 +4354,7 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 #if TOUCH_THP_SUPPORT
 	ts->xm_htc_report_coordinate = false;
 	ts->enable_touch_raw = true;
-	ts->report_rate = 120;
+	ts->report_rate = 240;
 #endif
 	//thp end 6.8
 

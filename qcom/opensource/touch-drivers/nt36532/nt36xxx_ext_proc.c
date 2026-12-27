@@ -2092,12 +2092,13 @@ int32_t nvt_xm_htc_set_report_rate(int16_t report_rate)
 	NVT_LOG("++\n");
 
 	NVT_LOG("set report_rate: %d\n", report_rate);
+	if (report_rate > 0)
+		ts->report_rate = report_rate;
 	ret = nvt_set_extend_custom_cmd(0x0A, report_rate);
 	if (ret < 0) {
 		NVT_ERR("nvt_set_extend_custom_cmd fail! ret=%d\n", ret);
 		goto out;
 	}
-	ts->report_rate = report_rate;
 
 out:
 	NVT_LOG("--\n");
