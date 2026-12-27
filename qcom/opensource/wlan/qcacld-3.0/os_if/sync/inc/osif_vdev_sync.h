@@ -22,6 +22,7 @@
 
 #include "linux/device.h"
 #include "linux/netdevice.h"
+#include <net/cfg80211.h>
 #include "qdf_types.h"
 
 /**
@@ -155,6 +156,19 @@ qdf_must_check int
 __osif_vdev_sync_op_start(struct net_device *net_dev,
 			  struct osif_vdev_sync **out_vdev_sync,
 			  const char *func);
+
+static inline int
+__osif_vdev_sync_wdev_op_start(struct wireless_dev *wdev,
+			       struct osif_vdev_sync **out_vdev_sync,
+			       const char *func)
+{
+	if (!wdev || !wdev->netdev)
+		return -EINVAL;
+	return __osif_vdev_sync_op_start(wdev->netdev, out_vdev_sync, func);
+}
+
+#define osif_vdev_sync_wdev_op_start(wdev, out_vdev_sync) \
+	__osif_vdev_sync_wdev_op_start(wdev, out_vdev_sync, __func__)
 
 /**
  * osif_vdev_sync_op_stop() - stop an operation associated with @vdev_sync

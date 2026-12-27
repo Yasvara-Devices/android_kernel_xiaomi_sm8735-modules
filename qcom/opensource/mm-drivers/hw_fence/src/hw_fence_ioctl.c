@@ -357,7 +357,7 @@ static long hw_sync_ioctl_create_fence_array(struct hw_sync_obj *obj, unsigned l
 	}
 
 	/* create the fence array from array of dma fences */
-	fence_array = dma_fence_array_create(num_fences, fences, obj->context, data.seqno, 0);
+	fence_array = dma_fence_array_create(num_fences, fences, obj->context, data.seqno);
 	if (!fence_array) {
 		HWFNC_ERR("Error creating fence_array\n");
 		/* decrease the refcount incremented for each child fences */

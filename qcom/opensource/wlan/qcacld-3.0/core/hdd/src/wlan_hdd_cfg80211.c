@@ -27973,7 +27973,37 @@ static int __wlan_hdd_cfg80211_add_key(struct wiphy *wiphy,
 	return errno;
 }
 
-#ifdef CFG80211_KEY_INSTALL_SUPPORT_ON_WDEV
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+static int wlan_hdd_cfg80211_add_key(struct wiphy *wiphy,
+				     struct wireless_dev *wdev,
+				     int link_id, u8 key_index,
+				     enum nl80211_key_type key_type,
+				     const u8 *mac_addr,
+				     struct key_params *params)
+{
+	bool pairwise = (key_type == NL80211_KEYTYPE_PAIRWISE);
+	int errno = -EINVAL;
+	struct osif_vdev_sync *vdev_sync;
+	struct hdd_adapter *adapter = qdf_container_of(wdev,
+						   struct hdd_adapter,
+						   wdev);
+
+	if (!adapter || wlan_hdd_validate_vdev_id(adapter->deflink->vdev_id))
+		return errno;
+
+	errno = osif_vdev_sync_op_start(adapter->dev, &vdev_sync);
+	if (errno)
+		return errno;
+
+	errno = __wlan_hdd_cfg80211_add_key(wiphy, adapter->dev, key_index,
+					    pairwise, mac_addr, params,
+					    link_id);
+
+	osif_vdev_sync_op_stop(vdev_sync);
+
+	return errno;
+}
+#elif defined(CFG80211_KEY_INSTALL_SUPPORT_ON_WDEV)
 #ifdef CFG80211_SET_KEY_WITH_SRC_MAC
 static int wlan_hdd_cfg80211_add_key(struct wiphy *wiphy,
 				     struct wireless_dev *wdev,
@@ -28173,7 +28203,40 @@ static int __wlan_hdd_cfg80211_get_key(struct wiphy *wiphy,
 	return 0;
 }
 
-#ifdef CFG80211_KEY_INSTALL_SUPPORT_ON_WDEV
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+static int wlan_hdd_cfg80211_get_key(struct wiphy *wiphy,
+				     struct wireless_dev *wdev,
+				     int link_id, u8 key_index,
+				     enum nl80211_key_type key_type,
+				     const u8 *mac_addr, void *cookie,
+				     void (*callback)(void *cookie,
+						      struct key_params *)
+				     )
+{
+	bool pairwise = (key_type == NL80211_KEYTYPE_PAIRWISE);
+	int errno = -EINVAL;
+	struct osif_vdev_sync *vdev_sync;
+	struct hdd_adapter *adapter = qdf_container_of(wdev,
+						   struct hdd_adapter,
+						   wdev);
+
+	if (!adapter || wlan_hdd_validate_vdev_id(adapter->deflink->vdev_id))
+		return errno;
+
+	errno = osif_vdev_sync_op_start(adapter->dev, &vdev_sync);
+	if (errno)
+		return errno;
+
+	errno = __wlan_hdd_cfg80211_get_key(wiphy, adapter->dev, link_id,
+					    key_index,
+					    pairwise, mac_addr, cookie,
+					    callback);
+
+	osif_vdev_sync_op_stop(vdev_sync);
+
+	return errno;
+}
+#elif defined(CFG80211_KEY_INSTALL_SUPPORT_ON_WDEV)
 static int wlan_hdd_cfg80211_get_key(struct wiphy *wiphy,
 				     struct wireless_dev *wdev,
 				     int link_id, u8 key_index, bool pairwise,
@@ -28414,7 +28477,35 @@ err:
  *
  * Return: 0 for success, error number on failure.
  */
-#ifdef CFG80211_KEY_INSTALL_SUPPORT_ON_WDEV
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+static int wlan_hdd_cfg80211_del_key(struct wiphy *wiphy,
+				     struct wireless_dev *wdev,
+				     int link_id, u8 key_index,
+				     enum nl80211_key_type key_type,
+				     const u8 *mac_addr)
+{
+	bool pairwise = (key_type == NL80211_KEYTYPE_PAIRWISE);
+	int errno = -EINVAL;
+	struct osif_vdev_sync *vdev_sync;
+	struct hdd_adapter *adapter = qdf_container_of(wdev,
+						   struct hdd_adapter,
+						   wdev);
+
+	if (!adapter || wlan_hdd_validate_vdev_id(adapter->deflink->vdev_id))
+		return errno;
+
+	errno = osif_vdev_sync_op_start(adapter->dev, &vdev_sync);
+	if (errno)
+		return errno;
+
+	errno = __wlan_hdd_cfg80211_del_key(wiphy, adapter->dev, key_index,
+					    pairwise, mac_addr);
+
+	osif_vdev_sync_op_stop(vdev_sync);
+
+	return errno;
+}
+#elif defined(CFG80211_KEY_INSTALL_SUPPORT_ON_WDEV)
 static int wlan_hdd_cfg80211_del_key(struct wiphy *wiphy,
 				     struct wireless_dev *wdev,
 				     int link_id, u8 key_index,
@@ -28668,7 +28759,8 @@ static int _wlan_hdd_cfg80211_set_default_beacon_key(struct wiphy *wiphy,
 	return 0;
 }
 
-#ifdef CFG80211_KEY_INSTALL_SUPPORT_ON_WDEV
+#if defined(CFG80211_KEY_INSTALL_SUPPORT_ON_WDEV) || \
+	(LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0))
 static int wlan_hdd_cfg80211_set_default_beacon_key(struct wiphy *wiphy,
 						    struct wireless_dev *wdev,
 						    int link_id, u8 key_index)
@@ -29025,7 +29117,8 @@ static int __wlan_hdd_set_default_mgmt_key(struct wiphy *wiphy,
  *
  * Return: 0 on success, error number on failure
  */
-#ifdef CFG80211_KEY_INSTALL_SUPPORT_ON_WDEV
+#if defined(CFG80211_KEY_INSTALL_SUPPORT_ON_WDEV) || \
+	(LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0))
 static int wlan_hdd_set_default_mgmt_key(struct wiphy *wiphy,
 					 struct wireless_dev *wdev,
 					 int link_id, u8 key_index)
@@ -33450,7 +33543,23 @@ static int _wlan_hdd_cfg80211_tx_control_port(struct wiphy *wiphy,
 	return errno;
 }
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 41) || \
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0))
+static int wlan_hdd_cfg80211_tx_control_port(struct wiphy *wiphy,
+					     struct net_device *dev,
+					     const u8 *buf,
+					     size_t len,
+					     const u8 *dest, const __be16 proto,
+					     const bool unencrypted, int link_id,
+					     u64 cookie)
+{
+	struct hdd_adapter *adapter = WLAN_HDD_GET_PRIV_PTR(dev);
+
+	return _wlan_hdd_cfg80211_tx_control_port(wiphy, dev, buf, len,
+						  adapter->mac_addr.bytes,
+						  dest, proto, unencrypted,
+						  link_id);
+}
+#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 41) || \
 	defined(CFG80211_TX_CONTROL_PORT_LINK_SUPPORT))
 static int wlan_hdd_cfg80211_tx_control_port(struct wiphy *wiphy,
 					     struct net_device *dev,

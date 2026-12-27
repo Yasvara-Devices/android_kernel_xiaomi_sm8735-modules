@@ -689,10 +689,10 @@ static void ntn_ipa_notify_cb(void *priv, enum ipa_dp_evt_type evt,
 			stat = netif_receive_skb(skb);
 		} else {
 			if (ip_hdr->protocol == IPPROTO_ICMP) {
-				stat = netif_rx_ni(skb);
+				stat = netif_rx(skb);
 			} else if ((pdata->dev->stats.rx_packets %
 				IPA_ETH_RX_SOFTIRQ_THRESH) == 0){
-				stat = netif_rx_ni(skb);
+				stat = netif_rx(skb);
 			} else {
 				stat = netif_rx(skb);
 			}

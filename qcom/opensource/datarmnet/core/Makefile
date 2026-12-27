@@ -1,10 +1,10 @@
 ifeq ($(RELEASE_PACKAGE),1)
-EXTRA_CFLAGS+=-DRELEASE_PACKAGE
+ccflags-y+=-DRELEASE_PACKAGE
 endif
 LBITS ?= $(shell getconf LONG_BIT)
 ifeq ($(LBITS),64)
 CCFLAGS += -m64
-EXTRA_CFLAGS+=-DSYSTEM_IS_64
+ccflags-y+=-DSYSTEM_IS_64
 else
 CCFLAGS += -m32
 endif

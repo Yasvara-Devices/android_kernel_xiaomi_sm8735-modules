@@ -119,7 +119,7 @@
 #define HYN_ENTER()              printk(KERN_ERR "[HYN][enter]%s\n",__func__)
 
 // #if HYN_GKI_VER
-//     MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
+//     MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
 // #endif
 
 // #define IS_ERR_OR_NULL(x)  (x <= 0)

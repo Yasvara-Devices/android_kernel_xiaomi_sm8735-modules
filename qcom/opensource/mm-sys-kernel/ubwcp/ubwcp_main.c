@@ -31,7 +31,7 @@
 #include <linux/set_memory.h>
 #include <linux/range.h>
 
-MODULE_IMPORT_NS(DMA_BUF);
+MODULE_IMPORT_NS("DMA_BUF");
 
 #include "include/kernel/ubwcp.h"
 #include "ubwcp_hw.h"

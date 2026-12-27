@@ -4614,6 +4614,8 @@ static void dsi_panel_setup_vm_ops(struct dsi_panel *panel, bool trusted_vm_env)
 	}
 }
 
+static const struct drm_panel_funcs dsi_panel_dummy_funcs = {};
+
 struct dsi_panel *dsi_panel_get(struct device *parent,
 				struct device_node *of_node,
 				struct device_node *parser_node,
@@ -4628,9 +4630,11 @@ struct dsi_panel *dsi_panel_get(struct device *parent,
 	char *new_panel_name = NULL, *panel_type;
 	bool is_panel_xr;
 
-	panel = kzalloc(sizeof(*panel), GFP_KERNEL);
-	if (!panel)
-		return ERR_PTR(-ENOMEM);
+	panel = devm_drm_panel_alloc(parent, struct dsi_panel, drm_panel,
+				     &dsi_panel_dummy_funcs,
+				     DRM_MODE_CONNECTOR_DSI);
+	if (IS_ERR(panel))
+		return panel;
 
 	dsi_panel_setup_vm_ops(panel, trusted_vm_env);
 
@@ -4795,9 +4799,8 @@ struct dsi_panel *dsi_panel_get(struct device *parent,
 	}
 
 	panel->power_mode = SDE_MODE_DPMS_OFF;
-	drm_panel_init(&panel->drm_panel, &panel->mipi_device.dev,
-			NULL, DRM_MODE_CONNECTOR_DSI);
 	panel->mipi_device.dev.of_node = of_node;
+	panel->drm_panel.dev = &panel->mipi_device.dev;
 
 	drm_panel_add(&panel->drm_panel);
 
@@ -4809,7 +4812,6 @@ struct dsi_panel *dsi_panel_get(struct device *parent,
 	return panel;
 error:
 	kfree(new_panel_name);
-	kfree(panel);
 	return ERR_PTR(rc);
 }
 
@@ -4821,7 +4823,6 @@ void dsi_panel_put(struct dsi_panel *panel)
 	dsi_panel_esd_config_deinit(&panel->esd_config);
 
 	kfree(panel->avr_caps.avr_step_fps_list);
-	kfree(panel);
 }
 
 int dsi_panel_drv_init(struct dsi_panel *panel,

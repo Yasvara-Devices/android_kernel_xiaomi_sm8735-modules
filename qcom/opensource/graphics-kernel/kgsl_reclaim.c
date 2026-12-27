@@ -6,7 +6,6 @@
 
 #include <linux/kthread.h>
 #include <linux/notifier.h>
-#include <linux/pagevec.h>
 #include <linux/shmem_fs.h>
 #include <linux/swap.h>
 #include <linux/version.h>
@@ -57,7 +56,7 @@ static void kgsl_memdesc_clear_unevictable(struct kgsl_process_private *process,
 		memdesc->pages[i] = NULL;
 		atomic_inc(&process->unpinned_page_count);
 		mutex_unlock(&memdesc->lock);
-		if (folio_batch_count(&fbatch) == PAGEVEC_SIZE) {
+		if (folio_batch_count(&fbatch) == FOLIO_BATCH_SIZE) {
 			check_move_unevictable_folios(&fbatch);
 			__folio_batch_release(&fbatch);
 		}

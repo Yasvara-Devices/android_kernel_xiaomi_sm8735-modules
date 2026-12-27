@@ -263,7 +263,7 @@ static void _sde_crtc_check_loopback_pstates(struct drm_crtc_state *crtc_state)
 	 * pipes staged on that LM.
 	 */
 	drm_atomic_crtc_state_for_each_plane(plane, crtc_state) {
-		plane_state = drm_atomic_get_existing_plane_state(
+		plane_state = drm_atomic_get_new_plane_state(
 				crtc_state->state, plane);
 		if (!plane_state)
 			continue;
@@ -426,7 +426,7 @@ int sde_crtc_get_lb_layout_split(struct drm_crtc *crtc, struct drm_crtc_state *c
 
 	cstate = to_sde_crtc_state(crtc_state);
 	drm_atomic_crtc_state_for_each_plane(plane, crtc_state) {
-		plane_state = drm_atomic_get_existing_plane_state(
+		plane_state = drm_atomic_get_new_plane_state(
 				crtc_state->state, plane);
 		if (!plane_state)
 			continue;
@@ -859,7 +859,7 @@ static void sde_crtc_destroy(struct drm_crtc *crtc)
 }
 
 struct sde_connector_state *_sde_crtc_get_sde_connector_state(struct drm_crtc *crtc,
-		struct drm_atomic_state *state)
+		struct drm_atomic_commit *state)
 {
 	struct drm_connector *conn;
 	struct drm_connector_state *conn_state;
@@ -4995,7 +4995,7 @@ end:
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
 static void sde_crtc_atomic_begin(struct drm_crtc *crtc,
-		struct drm_atomic_state *state)
+		struct drm_atomic_commit *state)
 {
 	struct drm_crtc_state *old_state = NULL;
 
@@ -5020,7 +5020,7 @@ static void sde_crtc_atomic_begin(struct drm_crtc *crtc,
 #endif
 
 static void sde_crtc_atomic_flush_common(struct drm_crtc *crtc,
-		struct drm_atomic_state *state)
+		struct drm_atomic_commit *state)
 {
 	struct sde_crtc *sde_crtc;
 	struct drm_device *dev;
@@ -5133,7 +5133,7 @@ static void sde_crtc_atomic_flush_common(struct drm_crtc *crtc,
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
 static void sde_crtc_atomic_flush(struct drm_crtc *crtc,
-		struct drm_atomic_state *state)
+		struct drm_atomic_commit *state)
 {
 	return sde_crtc_atomic_flush_common(crtc, state);
 }
@@ -5741,33 +5741,21 @@ static struct drm_crtc_state *sde_crtc_duplicate_state(struct drm_crtc *crtc)
  * be NULL, e.g. at driver load time) and allocating a new empty state object.
  * @crtc: Pointer to drm crtc structure
  */
-static void sde_crtc_reset(struct drm_crtc *crtc)
+static struct drm_crtc_state *sde_crtc_create_state(struct drm_crtc *crtc)
 {
 	struct sde_crtc *sde_crtc;
 	struct sde_crtc_state *cstate;
 
 	if (!crtc) {
 		SDE_ERROR("invalid crtc\n");
-		return;
-	}
-
-	/* revert suspend actions, if necessary */
-	if (!sde_crtc_is_reset_required(crtc)) {
-		SDE_DEBUG("avoiding reset for crtc:%d\n", crtc->base.id);
-		return;
-	}
-
-	/* remove previous state, if present */
-	if (crtc->state) {
-		sde_crtc_destroy_state(crtc, crtc->state);
-		crtc->state = 0;
+		return ERR_PTR(-EINVAL);
 	}
 
 	sde_crtc = to_sde_crtc(crtc);
 	cstate = msm_property_alloc_state(&sde_crtc->property_info);
 	if (!cstate) {
 		SDE_ERROR("failed to allocate state\n");
-		return;
+		return ERR_PTR(-ENOMEM);
 	}
 
 	/* reset value helper */
@@ -5777,7 +5765,7 @@ static void sde_crtc_reset(struct drm_crtc *crtc)
 	_sde_crtc_set_input_fence_timeout(cstate);
 
 	cstate->base.crtc = crtc;
-	crtc->state = &cstate->base;
+	return &cstate->base;
 }
 
 static void sde_crtc_clear_cached_mixer_cfg(struct drm_crtc *crtc)
@@ -6109,7 +6097,7 @@ static void sde_crtc_disable(struct drm_crtc *crtc)
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
 static void sde_crtc_enable(struct drm_crtc *crtc,
-		struct drm_atomic_state *old_state)
+		struct drm_atomic_commit *old_state)
 #else
 static void sde_crtc_enable(struct drm_crtc *crtc,
 		struct drm_crtc_state *old_crtc_state)
@@ -6837,7 +6825,7 @@ static int _sde_crtc_check_plane_layout(struct drm_crtc *crtc,
 	lb_layout_split = sde_crtc_get_lb_layout_split(crtc, crtc_state);
 
 	drm_atomic_crtc_state_for_each_plane(plane, crtc_state) {
-		plane_state = drm_atomic_get_existing_plane_state(
+		plane_state = drm_atomic_get_new_plane_state(
 				crtc_state->state, plane);
 		if (!plane_state)
 			continue;
@@ -7127,7 +7115,7 @@ end:
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
 static int sde_crtc_atomic_check(struct drm_crtc *crtc,
-		struct drm_atomic_state *atomic_state)
+		struct drm_atomic_commit *atomic_state)
 {
 	struct drm_crtc_state *state = NULL;
 
@@ -8752,7 +8740,7 @@ static const struct drm_crtc_funcs sde_crtc_funcs = {
 	.page_flip = drm_atomic_helper_page_flip,
 	.atomic_set_property = sde_crtc_atomic_set_property,
 	.atomic_get_property = sde_crtc_atomic_get_property,
-	.reset = sde_crtc_reset,
+	.atomic_create_state = sde_crtc_create_state,
 	.atomic_duplicate_state = sde_crtc_duplicate_state,
 	.atomic_destroy_state = sde_crtc_destroy_state,
 	.late_register = sde_crtc_late_register,
@@ -8767,7 +8755,7 @@ static const struct drm_crtc_funcs sde_crtc_funcs_v1 = {
 	.page_flip = drm_atomic_helper_page_flip,
 	.atomic_set_property = sde_crtc_atomic_set_property,
 	.atomic_get_property = sde_crtc_atomic_get_property,
-	.reset = sde_crtc_reset,
+	.atomic_create_state = sde_crtc_create_state,
 	.atomic_duplicate_state = sde_crtc_duplicate_state,
 	.atomic_destroy_state = sde_crtc_destroy_state,
 	.late_register = sde_crtc_late_register,

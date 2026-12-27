@@ -2828,15 +2828,13 @@ struct sde_encoder_phys *sde_encoder_phys_cmd_init(
 		list_add(&cmd_enc->te_timestamp[i].list,
 				&cmd_enc->te_timestamp_list);
 
-	hrtimer_init(&phys_enc->sde_vrr_cfg.self_refresh_timer,
+	hrtimer_setup(&phys_enc->sde_vrr_cfg.self_refresh_timer,
+		sde_encoder_phys_phys_self_refresh_helper,
 		CLOCK_MONOTONIC, HRTIMER_MODE_REL);
-	phys_enc->sde_vrr_cfg.self_refresh_timer.function =
-		sde_encoder_phys_phys_self_refresh_helper;
 
-	hrtimer_init(&phys_enc->sde_vrr_cfg.backlight_timer,
+	hrtimer_setup(&phys_enc->sde_vrr_cfg.backlight_timer,
+		sde_encoder_phys_backlight_timer_cb,
 		CLOCK_MONOTONIC, HRTIMER_MODE_REL);
-	phys_enc->sde_vrr_cfg.backlight_timer.function =
-		sde_encoder_phys_backlight_timer_cb;
 
 	SDE_DEBUG_CMDENC(cmd_enc, "created\n");
 

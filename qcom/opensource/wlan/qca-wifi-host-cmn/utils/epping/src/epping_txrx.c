@@ -351,7 +351,7 @@ static struct net_device_ops epping_drv_ops = {
 	.ndo_start_xmit = epping_hard_start_xmit,
 	.ndo_tx_timeout = epping_tx_queue_timeout,
 	.ndo_get_stats = epping_get_stats,
-	.ndo_do_ioctl = epping_ndev_ioctl,
+	.ndo_eth_ioctl = epping_ndev_ioctl,
 	.ndo_set_mac_address = epping_set_mac_address,
 	.ndo_select_queue = NULL,
 };

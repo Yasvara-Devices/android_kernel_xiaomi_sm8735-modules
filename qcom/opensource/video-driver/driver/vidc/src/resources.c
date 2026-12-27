@@ -407,10 +407,20 @@ static int __init_power_domains(struct msm_vidc_core *core)
 		d_vpr_h("%s: opp name %s\n", __func__, opp_tbl[cnt]);
 
 	/* populate opp power domains(for rails) */
-	rc = devm_pm_opp_attach_genpd(&core->pdev->dev, opp_tbl, &opp_vdevs);
-	rc = -EINVAL;
-	if (rc)
-		return rc;
+	{
+		struct dev_pm_domain_attach_data pd_data = {
+			.pd_names = opp_tbl,
+			.num_pd_names = opp_count,
+			.pd_flags = PD_FLAG_NO_DEV_LINK | PD_FLAG_REQUIRED_OPP,
+		};
+		struct dev_pm_domain_list *pd_list = NULL;
+
+		rc = devm_pm_domain_attach_list(&core->pdev->dev, &pd_data, &pd_list);
+		if (rc < 0)
+			return rc;
+		opp_vdevs = pd_list->pd_devs;
+		rc = 0;
+	}
 
 	/* create device_links b/w consumer(dev) and multiple suppliers(mx, mmcx) */
 	for (cnt = 0; cnt < opp_count; cnt++) {

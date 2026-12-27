@@ -8,4 +8,4 @@ gsim-$(CONFIG_DEBUG_FS) += gsi_dbg.o
 
 gsim-$(CONFIG_IPA_EMULATION) += gsi_emulation.o
 
-ccflags-y += -DGSI_TRACE_INCLUDE_PATH=$(src)
+ccflags-y += -DGSI_TRACE_INCLUDE_PATH=$(abspath $(src))

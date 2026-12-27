@@ -163,7 +163,7 @@ static netdev_tx_t rmnet_vnd_start_xmit(struct sk_buff *skb,
 				gso_goal = gso_limit * skb_shinfo(skb)->gso_size;
 				skb_shinfo(skb)->gso_size = gso_goal;
 
-				segs = __skb_gso_segment(skb, features, false);
+				segs = __skb_gso_segment(skb, features, false, 0);
 				if (IS_ERR_OR_NULL(segs)) {
 					skb_shinfo(skb)->gso_size = orig_gso_size;
 					skb_shinfo(skb)->gso_type = orig_gso_type;

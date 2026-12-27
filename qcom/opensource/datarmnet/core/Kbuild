@@ -3,7 +3,7 @@ ccflags-y	+= -DCONFIG_RMNET_LA_PLATFORM
 endif
 
 ccflags-y += \
-	-DRMNET_TRACE_INCLUDE_PATH=$(src) \
+	-DRMNET_TRACE_INCLUDE_PATH=$(abspath $(src)) \
 	-I$(src)/../../dataipa/drivers/platform/msm/include \
 	-I$(src)/../../dataipa/drivers/platform/msm/include/uapi \
 	-I$(src)/../../datarmnet-ext/mem \

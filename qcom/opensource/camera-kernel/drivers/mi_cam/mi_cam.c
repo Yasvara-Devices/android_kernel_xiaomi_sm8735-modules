@@ -335,7 +335,7 @@ static long micam_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 		write_lock(&micam_dev->f_lock);
 		micam_dev->enable_feature = 0;
 		write_unlock(&micam_dev->f_lock);
-		del_timer(&micam_dev->crm_wdog);
+		timer_delete(&micam_dev->crm_wdog);
 		pr_info("%s: [MICAM_SCHED] Stop adjust walt!\n", __func__);
 		break;
 	case MI_CAM_SCHED_SET_WDOG:

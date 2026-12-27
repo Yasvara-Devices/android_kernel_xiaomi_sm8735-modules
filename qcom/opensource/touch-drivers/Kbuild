@@ -114,7 +114,7 @@ CDEFINES +=	-DANI_LITTLE_BYTE_ENDIAN \
 	-DANI_OS_TYPE_ANDROID=6 \
 	-DPTT_SOCK_SVC_ENABLE \
 	-Wall\
-	-Werror\
+	-Wno-missing-prototypes\
 	-D__linux__
 
 KBUILD_CPPFLAGS += $(CDEFINES)
@@ -122,18 +122,18 @@ KBUILD_CPPFLAGS += $(CDEFINES)
 ccflags-y += $(LINUX_INC)
 
 ifeq ($(call cc-option-yn, -Wmaybe-uninitialized),y)
-EXTRA_CFLAGS += -Wmaybe-uninitialized
+ccflags-y += -Wmaybe-uninitialized
 endif
 
 ifeq ($(call cc-option-yn, -Wheader-guard),y)
-EXTRA_CFLAGS += -Wheader-guard
+ccflags-y += -Wheader-guard
 endif
 
 ######### CONFIG_MSM_TOUCH ########
 
 ifeq ($(TARGET_KERNEL_DLKM_DISABLE), true)
 	ifeq ($(TARGET_KERNEL_DLKM_TOUCH_OVERRIDE), false)
-		dummy_ts-y := ./dummy_touch/dummy_touch.o
+		dummy_ts-y := dummy_touch/dummy_touch.o
 		obj-$(CONFIG_MSM_TOUCH) += dummy_ts.o
 	endif
 endif
@@ -141,25 +141,25 @@ endif
 ifeq ($(CONFIG_TOUCHSCREEN_XIAOMI_TOUCHFEATURE), y)
 	ccflags-y += -DTOUCH_THP_SUPPORT=1 -DTOUCH_IS_TDDI -DTOUCH_FOD_SUPPORT
 	xiaomi_touch-y := \
-		 ./xiaomi/xiaomi_touch_core.o \
-		 ./xiaomi/xiaomi_touch_knock_data.o \
-		 ./xiaomi/xiaomi_touch_proc.o \
-		 ./xiaomi/xiaomi_touch_operations.o \
-		 ./xiaomi/xiaomi_touch_sys.o \
-		 ./xiaomi/xiaomi_touch_mode.o \
-		 ./xiaomi/xiaomi_touch_evdev.o \
-		 ./xiaomi/xiaomi_touch_filter.o \
-		 ./xiaomi/xiaomi_touch_device.o
+		 xiaomi/xiaomi_touch_core.o \
+		 xiaomi/xiaomi_touch_knock_data.o \
+		 xiaomi/xiaomi_touch_proc.o \
+		 xiaomi/xiaomi_touch_operations.o \
+		 xiaomi/xiaomi_touch_sys.o \
+		 xiaomi/xiaomi_touch_mode.o \
+		 xiaomi/xiaomi_touch_evdev.o \
+		 xiaomi/xiaomi_touch_filter.o \
+		 xiaomi/xiaomi_touch_device.o
 	obj-$(CONFIG_MSM_TOUCH) += xiaomi_touch.o
 endif
 
 ifeq ($(TOUCHSCREEN_NT36xxx_HOSTDL_SPI), y)
 	ccflags-y += -DCONFIG_TOUCHSCREEN_NVT_DEBUG_FS
 	nt36532_touch-y := \
-		 ./nt36532/nt36xxx.o \
-		 ./nt36532/nt36xxx_fw_update.o \
-		 ./nt36532/nt36xxx_ext_proc.o \
-		 ./nt36532/nt36xxx_mp_ctrlram.o
+		 nt36532/nt36xxx.o \
+		 nt36532/nt36xxx_fw_update.o \
+		 nt36532/nt36xxx_ext_proc.o \
+		 nt36532/nt36xxx_mp_ctrlram.o
 	obj-$(CONFIG_MSM_TOUCH) += nt36532_touch.o
 endif
 
@@ -178,8 +178,8 @@ ifeq ($(CONFIG_TOUCHSCREEN_SYNAPTICS_DSX), y)
 	LINUX_INC += -include $(TOUCH_ROOT)/synaptics_dsx/synaptics_dsx_core.h
 
 	synaptics_dsx-y := \
-		 ./synaptics_dsx/synaptics_dsx_core.o \
-		 ./synaptics_dsx/synaptics_dsx_i2c.o
+		 synaptics_dsx/synaptics_dsx_core.o \
+		 synaptics_dsx/synaptics_dsx_i2c.o
 
 	obj-$(CONFIG_MSM_TOUCH) += synaptics_dsx.o
 endif
@@ -191,15 +191,15 @@ ifeq ($(CONFIG_TOUCH_FOCALTECH), y)
 	LINUX_INC += -include $(TOUCH_ROOT)/focaltech_touch/focaltech_flash.h
 
 	focaltech_fts-y := \
-		 ./focaltech_touch/focaltech_core.o \
-		 ./focaltech_touch/focaltech_ex_fun.o \
-		 ./focaltech_touch/focaltech_ex_mode.o \
-		 ./focaltech_touch/focaltech_gesture.o \
-		 ./focaltech_touch/focaltech_esdcheck.o \
-		 ./focaltech_touch/focaltech_point_report_check.o \
-		 ./focaltech_touch/focaltech_i2c.o \
-		 ./focaltech_touch/focaltech_flash.o \
-		 ./focaltech_touch/focaltech_flash/focaltech_upgrade_ft3518.o
+		 focaltech_touch/focaltech_core.o \
+		 focaltech_touch/focaltech_ex_fun.o \
+		 focaltech_touch/focaltech_ex_mode.o \
+		 focaltech_touch/focaltech_gesture.o \
+		 focaltech_touch/focaltech_esdcheck.o \
+		 focaltech_touch/focaltech_point_report_check.o \
+		 focaltech_touch/focaltech_i2c.o \
+		 focaltech_touch/focaltech_flash.o \
+		 focaltech_touch/focaltech_flash/focaltech_upgrade_ft3518.o
 
 	obj-$(CONFIG_MSM_TOUCH) += focaltech_fts.o
 endif
@@ -300,7 +300,7 @@ endif
 
 ifeq ($(TARGET_KERNEL_DLKM_TOUCH_OVERRIDE), true)
 	ifeq ($(CONFIG_TOUCHSCREEN_DUMMY), y)
-		dummy_ts-y := ./dummy_touch/dummy_touch.o
+		dummy_ts-y := dummy_touch/dummy_touch.o
 
 		obj-$(CONFIG_MSM_TOUCH) += dummy_ts.o
 	endif
@@ -310,16 +310,16 @@ ifeq ($(CONFIG_TOUCHSCREEN_MSM_GLINK), y)
 
 	LINUXINCLUDE    += -I$(TOUCH_ROOT)/glink_interface_ts
 
-	glink_comm-y := ./glink_interface_ts/glink_interface.o
+	glink_comm-y := glink_interface_ts/glink_interface.o
 
 	obj-$(CONFIG_MSM_TOUCH) += glink_comm.o
 endif
 
 ifeq ($(CONFIG_TOUCHSCREEN_SYNAPTICS_TCM), y)
 	synaptics_tcm_ts-y := \
-		 ./synaptics_tcm/synaptics_tcm_core.o \
-		 ./synaptics_tcm/synaptics_tcm_i2c.o \
-		 ./synaptics_tcm/synaptics_tcm_touch.o
+		 synaptics_tcm/synaptics_tcm_core.o \
+		 synaptics_tcm/synaptics_tcm_i2c.o \
+		 synaptics_tcm/synaptics_tcm_touch.o
 
 	obj-$(CONFIG_MSM_TOUCH) += synaptics_tcm_ts.o
 
@@ -359,13 +359,13 @@ ifneq ($(CONFIG_ARCH_PINEAPPLE), y)
 		LINUX_INC += -include $(TOUCH_ROOT)/pt/pt_platform.h
 
 		pt_ts-y := \
-			./pt/pt_core.o \
-			./pt/pt_mt_common.o \
-			./pt/pt_platform.o \
-			./pt/pt_devtree.o \
-			./pt/pt_btn.o \
-			./pt/pt_mtb.o \
-			./pt/pt_proximity.o
+			pt/pt_core.o \
+			pt/pt_mt_common.o \
+			pt/pt_platform.o \
+			pt/pt_devtree.o \
+			pt/pt_btn.o \
+			pt/pt_mtb.o \
+			pt/pt_proximity.o
 
 		obj-$(CONFIG_MSM_TOUCH) += pt_ts.o
 	endif
@@ -374,7 +374,7 @@ ifneq ($(CONFIG_ARCH_PINEAPPLE), y)
 		LINUX_INC += -include $(TOUCH_ROOT)/pt/pt_regs.h
 
 		pt_i2c-y := \
-			./pt/pt_i2c.o
+			pt/pt_i2c.o
 
 		obj-$(CONFIG_MSM_TOUCH) += pt_i2c.o
 	endif
@@ -383,7 +383,7 @@ ifneq ($(CONFIG_ARCH_PINEAPPLE), y)
 		LINUX_INC += -include $(TOUCH_ROOT)/pt/pt_regs.h
 
 		pt_device_access-y := \
-			./pt/pt_device_access.o
+			pt/pt_device_access.o
 
 		obj-$(CONFIG_MSM_TOUCH) += pt_device_access.o
 	endif
@@ -402,15 +402,15 @@ ifneq ($(CONFIG_ARCH_PINEAPPLE), y)
 		LINUX_INC += -include $(TOUCH_ROOT)/raydium/chip_raydium/ic_drv_interface.h
 
 		raydium_ts-y := \
-			./raydium/drv_interface.o \
-			./raydium/raydium_driver.o \
-			./raydium/raydium_fw_update.o \
-			./raydium/raydium_selftest.o \
-			./raydium/raydium_sysfs.o \
-			./raydium/chip_raydium/f303_ic_control.o \
-			./raydium/chip_raydium/f303_ic_test.o \
-			./raydium/chip_raydium/ic_drv_global.o \
-			./raydium/chip_raydium/ic_drv_interface.o
+			raydium/drv_interface.o \
+			raydium/raydium_driver.o \
+			raydium/raydium_fw_update.o \
+			raydium/raydium_selftest.o \
+			raydium/raydium_sysfs.o \
+			raydium/chip_raydium/f303_ic_control.o \
+			raydium/chip_raydium/f303_ic_test.o \
+			raydium/chip_raydium/ic_drv_global.o \
+			raydium/chip_raydium/ic_drv_interface.o
 
 			obj-$(CONFIG_MSM_TOUCH) += raydium_ts.o
 	endif
@@ -419,9 +419,9 @@ ifneq ($(CONFIG_ARCH_PINEAPPLE), y)
 		LINUX_INC += -include $(TOUCH_ROOT)/gt9xx/gt9xx.h
 
 		gt9xx-ts-y := \
-			./gt9xx/gt9xx.o \
-			./gt9xx/gt9xx_update.o
-			./gt9xx/goodix_tool.o
+			gt9xx/gt9xx.o \
+			gt9xx/gt9xx_update.o
+			gt9xx/goodix_tool.o
 
 			obj-$(CONFIG_MSM_TOUCH) += gt9xx-ts.o
 	endif

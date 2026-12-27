@@ -252,7 +252,7 @@ static int spec_sync_create_array(struct fence_create_data *f)
 	signal_any = f->flags & SPEC_FENCE_SIGNAL_ALL ? false : true;
 
 	fence_array = dma_fence_array_create(f->num_fences, fences,
-				dma_fence_context_alloc(1), 0, signal_any);
+				dma_fence_context_alloc(1), 0);
 	if (!fence_array) {
 		/* fence-array create failed,  remove extra refcounts */
 		for (i = 0; i < f->num_fences; i++)
@@ -374,7 +374,7 @@ static int spec_sync_bind_array(struct fence_bind_data *sync_bind_info)
 		goto end;
 	}
 
-	spin_lock(fence->lock);
+	spin_lock(dma_fence_spinlock(fence));
 
 	num_fences = fence_array->num_fences;
 
@@ -385,11 +385,11 @@ static int spec_sync_bind_array(struct fence_bind_data *sync_bind_info)
 				sync_bind_info->out_bind_fd, dma_fence_get_status(fence),
 				fence->flags);
 			ret = -EINVAL;
-			spin_unlock(fence->lock);
+			spin_unlock(dma_fence_spinlock(fence));
 			goto end;
 		}
 	}
-	spin_unlock(fence->lock);
+	spin_unlock(dma_fence_spinlock(fence));
 
 	user_fds = kzalloc(num_fences * (sizeof(int)), GFP_KERNEL);
 	if (!user_fds) {
@@ -403,7 +403,7 @@ static int spec_sync_bind_array(struct fence_bind_data *sync_bind_info)
 		goto out;
 	}
 
-	spin_lock(fence->lock);
+	spin_lock(dma_fence_spinlock(fence));
 	for (i = 0; i < num_fences; i++) {
 		user_fence = sync_file_get_fence(user_fds[i]);
 		if (!user_fence) {
@@ -431,8 +431,8 @@ static int spec_sync_bind_array(struct fence_bind_data *sync_bind_info)
 	}
 
 	clear_bit(DMA_FENCE_FLAG_ENABLE_SIGNAL_BIT, &fence->flags);
-	spin_unlock(fence->lock);
-	dma_fence_enable_sw_signaling(&fence_array->base);
+	spin_unlock(dma_fence_spinlock(fence));
+	dma_fence_enable_signaling(&fence_array->base);
 
 	clear_fence_array_tracker(false);
 
@@ -442,7 +442,7 @@ bind_invalid:
 
 	if (ret) {
 		dma_fence_set_error(fence, -EINVAL);
-		spin_unlock(fence->lock);
+		spin_unlock(dma_fence_spinlock(fence));
 		dma_fence_signal(fence);
 		clear_fence_array_tracker(false);
 	}

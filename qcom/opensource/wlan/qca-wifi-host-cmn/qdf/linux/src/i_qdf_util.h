@@ -30,6 +30,7 @@
 #include <linux/types.h>
 #include <linux/mm.h>
 #include <linux/errno.h>
+#include <linux/hex.h>
 #include <linux/average.h>
 
 #include <linux/random.h>

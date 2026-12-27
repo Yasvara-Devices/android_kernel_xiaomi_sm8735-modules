@@ -593,14 +593,13 @@ int cam_cci_dev_rename_debugfs_entry(void *cci_debug, char *device_name)
 	if (!cci_dbg || !cci_dbg->parent_entry || !cci_dbg->entry)
 		return -EINVAL;
 
-	dbgfileptr = debugfs_rename(cci_dbg->parent_entry, cci_dbg->entry,
-				    cci_dbg->parent_entry, device_name);
-	if (!dbgfileptr) {
-		CAM_WARN(MI_DEBUG, "%s: debugfs directory rename failed",
-			 device_name);
-		rc = -ENOENT;
+	rc = debugfs_change_name(cci_dbg->entry, "%s", device_name);
+	if (rc) {
+		CAM_WARN(MI_DEBUG, "%s: debugfs directory rename failed (%d)",
+			 device_name, rc);
 		return rc;
 	}
+	(void)dbgfileptr;
 
 	CAM_DBG(MI_DEBUG, "%s: success to rename debugfs entry", device_name);
 	return rc;

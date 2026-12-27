@@ -399,7 +399,7 @@ int32_t cam_csiphy_parse_dt_info(struct platform_device *pdev,
 		csiphy_dev->clk_lane = 0;
 	} else if(of_device_is_compatible(soc_info->dev->of_node, "qcom,csiphy-v2.3.0-o11u")){
 		// XIAOMI ADD: FeatureAutoEQ
-		strncpy(csiphy_dev->phy_dts_name, "qcom,csiphy-v2.3.0-o11u", strlen("qcom,csiphy-v2.3.0-o11u"));
+		strscpy(csiphy_dev->phy_dts_name, "qcom,csiphy-v2.3.0-o11u", sizeof(csiphy_dev->phy_dts_name));
 		// END: FeatureAutoEQ
 		csiphy_dev->ctrl_reg = &ctrl_reg_2_3_0_o11u;
 		csiphy_dev->hw_version = CSIPHY_VERSION_V230;

@@ -90,7 +90,8 @@ static void hw_fence_dbg_release(struct dma_fence *fence)
 	if (test_bit(MSM_HW_FENCE_FLAG_ENABLED_BIT, &fence->flags))
 		_hw_fence_release(hw_dma_fence);
 
-	kfree(fence->lock);
+	if (!test_bit(DMA_FENCE_FLAG_INLINE_LOCK_BIT, &fence->flags))
+		kfree(fence->extern_lock);
 	kfree(hw_dma_fence);
 }
 

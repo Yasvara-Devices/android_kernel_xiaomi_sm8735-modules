@@ -517,7 +517,7 @@ ramp_down:
 			break;
 		wcd939x_mbhc->rdown_prev_iter = val;
 	}
-	del_timer(&wcd939x_mbhc->rdown_timer);
+	timer_delete(&wcd939x_mbhc->rdown_timer);
 }
 
 static void wcd939x_mbhc_zdet_ramp(struct snd_soc_component *component,
@@ -2067,7 +2067,7 @@ static int wcd939x_get_hph_type(struct snd_kcontrol *kcontrol,
 			      struct snd_ctl_elem_value *ucontrol)
 {
 	struct snd_soc_component *component =
-					snd_soc_kcontrol_component(kcontrol);
+					snd_kcontrol_chip(kcontrol);
 	struct wcd939x_mbhc *wcd939x_mbhc = wcd939x_soc_get_mbhc(component);
 	struct wcd_mbhc *mbhc;
 
@@ -2091,7 +2091,7 @@ static int wcd939x_hph_impedance_get(struct snd_kcontrol *kcontrol,
 	bool hphr;
 	struct soc_mixer_control *mc;
 	struct snd_soc_component *component =
-					snd_soc_kcontrol_component(kcontrol);
+					snd_kcontrol_chip(kcontrol);
 	struct wcd939x_mbhc *wcd939x_mbhc = wcd939x_soc_get_mbhc(component);
 
 	if (!wcd939x_mbhc) {
@@ -2351,7 +2351,7 @@ int wcd939x_mbhc_init(struct wcd939x_mbhc **mbhc,
 	return 0;
 err:
 	if (wcd939x_mbhc)
-		del_timer(&wcd939x_mbhc->rdown_timer);
+		timer_delete(&wcd939x_mbhc->rdown_timer);
 	devm_kfree(component->dev, wcd939x_mbhc);
 	return ret;
 }
@@ -2379,7 +2379,7 @@ void wcd939x_mbhc_deinit(struct snd_soc_component *component)
 
 	wcd939x_mbhc = wcd939x->mbhc;
 	if (wcd939x_mbhc) {
-		del_timer(&wcd939x_mbhc->rdown_timer);
+		timer_delete(&wcd939x_mbhc->rdown_timer);
 		wcd_mbhc_deinit(&wcd939x_mbhc->wcd_mbhc);
 		devm_kfree(component->dev, wcd939x_mbhc);
 	}

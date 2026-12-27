@@ -33,7 +33,7 @@
 #include <soc/qcom/secure_buffer.h>
 #include <linux/of.h>
 
-MODULE_IMPORT_NS(DMA_BUF);
+MODULE_IMPORT_NS("DMA_BUF");
 
 #define MSM_AUDIO_ION_PROBED (1 << 0)
 

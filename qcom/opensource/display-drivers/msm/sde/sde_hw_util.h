@@ -10,6 +10,7 @@
 #include <linux/io.h>
 #include <linux/slab.h>
 #include <drm/drm_drv.h>
+#include <drm/drm_print.h>
 #include "sde_hw_mdss.h"
 #include "sde_hw_catalog.h"
 

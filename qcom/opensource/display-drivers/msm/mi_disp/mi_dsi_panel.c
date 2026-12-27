@@ -4154,4 +4154,4 @@ ssize_t mi_dsi_panel_lockdown_info_read(unsigned char *plockdowninfo)
 }
 EXPORT_SYMBOL(mi_dsi_panel_lockdown_info_read);
 
-MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
+MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");

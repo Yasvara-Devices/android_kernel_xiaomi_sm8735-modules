@@ -112,7 +112,7 @@ static int hdd_ipa_send_to_nw_stack(qdf_nbuf_t skb)
 	if (qdf_ipa_get_lan_rx_napi())
 		result = netif_receive_skb(skb);
 	else
-		result = netif_rx_ni(skb);
+		result = netif_rx(skb);
 	return result;
 }
 #else
@@ -120,7 +120,7 @@ static int hdd_ipa_send_to_nw_stack(qdf_nbuf_t skb)
 {
 	int result;
 
-	result = netif_rx_ni(skb);
+	result = netif_rx(skb);
 	return result;
 }
 #endif

@@ -1659,7 +1659,7 @@ static void apps_ipa_packet_receive_notify(void *priv,
 					== 0) {
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 18, 0))
 				trace_rmnet_ipa_netifni3(dev->stats.rx_packets);
-				result = netif_rx_ni(skb);
+				result = netif_rx(skb);
 			} else {
 #endif
 				trace_rmnet_ipa_netifrx3(dev->stats.rx_packets);

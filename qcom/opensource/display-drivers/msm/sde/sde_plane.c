@@ -3166,7 +3166,7 @@ exit:
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
 static int sde_plane_atomic_check(struct drm_plane *plane,
-		struct drm_atomic_state *atomic_state)
+		struct drm_atomic_commit *atomic_state)
 {
 	struct drm_plane_state *state = NULL;
 
@@ -4059,7 +4059,7 @@ static void sde_plane_atomic_update(struct drm_plane *plane,
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0))
 static void sde_plane_atomic_update(struct drm_plane *plane,
-				struct drm_atomic_state *atomic_state)
+				struct drm_atomic_commit *atomic_state)
 {
 	struct drm_plane_state *old_state = drm_atomic_get_old_plane_state(atomic_state, plane);
 
@@ -5333,34 +5333,23 @@ sde_plane_duplicate_state(struct drm_plane *plane)
 	return &pstate->base;
 }
 
-static void sde_plane_reset(struct drm_plane *plane)
+static struct drm_plane_state *sde_plane_create_state(struct drm_plane *plane)
 {
 	struct sde_plane *psde;
 	struct sde_plane_state *pstate;
 
 	if (!plane) {
 		SDE_ERROR("invalid plane\n");
-		return;
+		return ERR_PTR(-EINVAL);
 	}
 
 	psde = to_sde_plane(plane);
 	SDE_DEBUG_PLANE(psde, "\n");
 
-	if (plane->state && !sde_crtc_is_reset_required(plane->state->crtc)) {
-		SDE_DEBUG_PLANE(psde, "avoid reset for plane\n");
-		return;
-	}
-
-	/* remove previous state, if present */
-	if (plane->state) {
-		sde_plane_destroy_state(plane, plane->state);
-		plane->state = 0;
-	}
-
 	pstate = msm_property_alloc_state(&psde->property_info);
 	if (!pstate) {
 		SDE_ERROR_PLANE(psde, "failed to allocate state\n");
-		return;
+		return ERR_PTR(-ENOMEM);
 	}
 
 	/* reset value helper */
@@ -5370,7 +5359,7 @@ static void sde_plane_reset(struct drm_plane *plane)
 
 	pstate->base.plane = plane;
 
-	plane->state = &pstate->base;
+	return &pstate->base;
 }
 
 void sde_plane_get_frame_data(struct drm_plane *plane,
@@ -5647,7 +5636,7 @@ static const struct drm_plane_funcs sde_plane_funcs = {
 		.destroy = sde_plane_destroy,
 		.atomic_set_property = sde_plane_atomic_set_property,
 		.atomic_get_property = sde_plane_atomic_get_property,
-		.reset = sde_plane_reset,
+		.atomic_create_state = sde_plane_create_state,
 		.atomic_duplicate_state = sde_plane_duplicate_state,
 		.atomic_destroy_state = sde_plane_destroy_state,
 		.late_register = sde_plane_late_register,

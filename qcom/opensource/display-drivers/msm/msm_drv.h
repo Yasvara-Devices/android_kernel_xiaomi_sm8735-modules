@@ -45,7 +45,8 @@
 #include <drm/drm_atomic.h>
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_plane_helper.h>
-#include <drm/drm_fb_helper.h>
+#include <drm/drm_print.h>
+#include <drm/clients/drm_fbdev_helper.h>
 #include <drm/msm_drm.h>
 #include <drm/sde_drm.h>
 #include <drm/drm_file.h>
@@ -1304,12 +1305,13 @@ struct msm_drm_private {
 	struct notifier_block vmap_notifier;
 	struct shrinker shrinker;
 
-	struct drm_atomic_state *pm_state;
+	struct drm_atomic_commit *pm_state;
 
 	/* task holding struct_mutex.. currently only used in submit path
 	 * to detect and reject faults from copy_from_user() for submit
 	 * ioctl.
 	 */
+	struct mutex struct_mutex;
 	struct task_struct *struct_mutex_task;
 
 	/* list of clients waiting for events */
@@ -1344,9 +1346,9 @@ struct msm_format {
 
 int msm_atomic_prepare_fb(struct drm_plane *plane,
 			  struct drm_plane_state *new_state);
-void msm_atomic_commit_tail(struct drm_atomic_state *state);
+void msm_atomic_commit_tail(struct drm_atomic_commit *state);
 int msm_atomic_commit(struct drm_device *dev,
-	struct drm_atomic_state *state, bool nonblock);
+	struct drm_atomic_commit *state, bool nonblock);
 
 /* callback from wq once fence has passed: */
 struct msm_fence_cb {
@@ -1362,9 +1364,9 @@ void __msm_fence_worker(struct work_struct *work);
 		(_cb)->func = _func;                         \
 	} while (0)
 
-struct drm_atomic_state *msm_atomic_state_alloc(struct drm_device *dev);
-void msm_atomic_state_clear(struct drm_atomic_state *state);
-void msm_atomic_state_free(struct drm_atomic_state *state);
+struct drm_atomic_commit *msm_atomic_state_alloc(struct drm_device *dev);
+void msm_atomic_state_clear(struct drm_atomic_commit *state);
+void msm_atomic_state_free(struct drm_atomic_commit *state);
 
 void msm_atomic_flush_display_threads(struct msm_drm_private *priv);
 
@@ -1536,7 +1538,8 @@ struct drm_framebuffer *msm_framebuffer_init(struct drm_device *dev,
 		const struct drm_mode_fb_cmd2 *mode_cmd,
 		struct drm_gem_object **bos);
 struct drm_framebuffer *msm_framebuffer_create(struct drm_device *dev,
-		struct drm_file *file, const struct drm_mode_fb_cmd2 *mode_cmd);
+		struct drm_file *file, const struct drm_format_info *info,
+		const struct drm_mode_fb_cmd2 *mode_cmd);
 int msm_framebuffer_set_cache_hint(struct drm_framebuffer *fb,
 		u32 flags, u32 rd_type, u32 wr_type);
 int msm_framebuffer_get_cache_hint(struct drm_framebuffer *fb,

@@ -7,6 +7,18 @@
 #define __CAM_RES_MGR_API_H__
 
 #include <linux/leds.h>
+#include <linux/version.h>
+#include <linux/gpio/legacy.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+#ifndef _CAM_LEGACY_STRUCT_GPIO_DEFINED
+#define _CAM_LEGACY_STRUCT_GPIO_DEFINED
+struct gpio {
+	unsigned gpio;
+	unsigned long flags;
+	const char *label;
+};
+#endif
+#endif
 
 /**
  * @brief: Register the led trigger

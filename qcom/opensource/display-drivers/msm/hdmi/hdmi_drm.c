@@ -118,7 +118,7 @@ enum drm_connector_status hdmi_connector_detect(struct drm_connector *conn,
 
 int hdmi_connector_atomic_check(struct drm_connector *connector,
 	void *display,
-	struct drm_atomic_state *a_state)
+	struct drm_atomic_commit *a_state)
 {
 	struct sde_connector *sde_conn;
 	struct drm_connector_state *old_state;
@@ -401,6 +401,7 @@ int hdmi_connector_install_properties(void *display, struct drm_connector *conn)
 }
 
 static int hdmi_bridge_attach(struct drm_bridge *hdmi_bridge,
+				struct drm_encoder *encoder,
 				enum drm_bridge_attach_flags flags)
 {
 	struct hdmi_bridge *bridge = to_hdmi_bridge(hdmi_bridge);
@@ -416,7 +417,8 @@ static int hdmi_bridge_attach(struct drm_bridge *hdmi_bridge,
 }
 
 
-static void hdmi_bridge_pre_enable(struct drm_bridge *drm_bridge)
+static void hdmi_bridge_pre_enable(struct drm_bridge *drm_bridge,
+				   struct drm_atomic_commit *state)
 {
 	int rc = 0;
 	struct hdmi_bridge *bridge;
@@ -453,7 +455,8 @@ static void hdmi_bridge_pre_enable(struct drm_bridge *drm_bridge)
 		       bridge->id, rc);
 }
 
-static void hdmi_bridge_enable(struct drm_bridge *drm_bridge)
+static void hdmi_bridge_enable(struct drm_bridge *drm_bridge,
+			       struct drm_atomic_commit *state)
 {
 	int rc = 0;
 	struct hdmi_bridge *bridge;
@@ -483,7 +486,8 @@ static void hdmi_bridge_enable(struct drm_bridge *drm_bridge)
 		       bridge->id, rc);
 }
 
-static void hdmi_bridge_disable(struct drm_bridge *drm_bridge)
+static void hdmi_bridge_disable(struct drm_bridge *drm_bridge,
+				struct drm_atomic_commit *state)
 {
 	int rc = 0;
 	struct hdmi_bridge *bridge;
@@ -520,7 +524,8 @@ static void hdmi_bridge_disable(struct drm_bridge *drm_bridge)
 		       bridge->id, rc);
 }
 
-static void hdmi_bridge_post_disable(struct drm_bridge *drm_bridge)
+static void hdmi_bridge_post_disable(struct drm_bridge *drm_bridge,
+				     struct drm_atomic_commit *state)
 {
 	int rc = 0;
 	struct hdmi_bridge *bridge;
@@ -634,13 +639,13 @@ end:
 }
 
 static const struct drm_bridge_funcs hdmi_bridge_ops = {
-	.attach       = hdmi_bridge_attach,
-	.mode_fixup   = hdmi_bridge_mode_fixup,
-	.pre_enable   = hdmi_bridge_pre_enable,
-	.enable       = hdmi_bridge_enable,
-	.disable      = hdmi_bridge_disable,
-	.post_disable = hdmi_bridge_post_disable,
-	.mode_set     = hdmi_bridge_mode_set,
+	.attach              = hdmi_bridge_attach,
+	.mode_fixup          = hdmi_bridge_mode_fixup,
+	.atomic_pre_enable   = hdmi_bridge_pre_enable,
+	.atomic_enable       = hdmi_bridge_enable,
+	.atomic_disable      = hdmi_bridge_disable,
+	.atomic_post_disable = hdmi_bridge_post_disable,
+	.mode_set            = hdmi_bridge_mode_set,
 };
 
 

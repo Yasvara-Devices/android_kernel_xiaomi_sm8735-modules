@@ -8,5 +8,5 @@ obj-m += msm_ext_display.o
 
 msm_ext_display-y := src/msm_ext_display.o
 
-EXTRA_CFLAGS += -Wformat-extra-args -Wstrict-prototypes -Wformat-insufficient-args \
+ccflags-y += -Wformat-extra-args -Wstrict-prototypes -Wformat-insufficient-args \
 		-Wformat-invalid-specifier -Wformat-zero-length -Wnonnull

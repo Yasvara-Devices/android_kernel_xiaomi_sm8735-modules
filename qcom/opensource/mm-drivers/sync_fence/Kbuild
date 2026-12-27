@@ -11,5 +11,5 @@ obj-m += sync_fence.o
 sync_fence-y := src/qcom_sync_file.o
 
 endif
-EXTRA_CFLAGS += -Wformat-extra-args -Wstrict-prototypes -Wformat-insufficient-args \
+ccflags-y += -Wformat-extra-args -Wstrict-prototypes -Wformat-insufficient-args \
 		-Wformat-invalid-specifier -Wformat-zero-length -Wnonnull

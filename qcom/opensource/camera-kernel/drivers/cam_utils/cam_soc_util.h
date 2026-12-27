@@ -18,6 +18,17 @@
 #include <linux/i2c.h>
 #include <linux/regulator/consumer.h>
 #include <linux/pinctrl/consumer.h>
+#include <linux/gpio/legacy.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 0, 0)
+#ifndef _CAM_LEGACY_STRUCT_GPIO_DEFINED
+#define _CAM_LEGACY_STRUCT_GPIO_DEFINED
+struct gpio {
+	unsigned gpio;
+	unsigned long flags;
+	const char *label;
+};
+#endif
+#endif
 #include <linux/debugfs.h>
 #include <linux/of_fdt.h>
 #include <linux/reset.h>

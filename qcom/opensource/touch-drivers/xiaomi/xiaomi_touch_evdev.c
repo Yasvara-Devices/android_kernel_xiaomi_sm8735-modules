@@ -82,12 +82,12 @@ static void last_touch_events_collect(struct input_handle *handle,
 			return;
 		event_state[slot] = state;
 		if (handle->dev->name != NULL) {
-			strncpy(last_touch_events
+			strscpy(last_touch_events
 					.touch_event_buf[last_touch_events.head]
 					.name,
 				handle->dev->name, MAX_NAME_LENGTH);
 		} else {
-			strncpy(last_touch_events
+			strscpy(last_touch_events
 					.touch_event_buf[last_touch_events.head]
 					.name,
 				DEFAULT_INPUT_DEVICE_NAME, MAX_NAME_LENGTH);

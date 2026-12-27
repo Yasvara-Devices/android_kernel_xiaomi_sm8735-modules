@@ -1241,7 +1241,7 @@ static ssize_t hw_fence_dbg_create_join_fence(struct file *file,
 
 	/* create the fence array from array of dma fences */
 	fence_array = dma_fence_array_create(num_fences, fences,
-				client_info_src->dma_context, hw_fence_dbg_seqno + num_fences, 0);
+				client_info_src->dma_context, hw_fence_dbg_seqno + num_fences);
 	if (!fence_array) {
 		HWFNC_ERR("Error creating fence_array\n");
 		_cleanup_fences(num_fences - 1, fences, fences_lock);

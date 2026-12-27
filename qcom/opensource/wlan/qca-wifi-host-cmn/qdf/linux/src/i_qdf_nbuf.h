@@ -536,7 +536,7 @@ __qdf_nbuf_page_pool_alloc(qdf_device_t osdev, size_t size, int reserve,
  * called from interrupt context and then do it or else in
  * normal case use GFP_KERNEL
  *
- * example     use "in_irq() || irqs_disabled()"
+ * example     use "in_hardirq() || irqs_disabled()"
  *
  * Return: cloned skb
  */
@@ -3093,7 +3093,12 @@ __qdf_nbuf_unshare(struct sk_buff *skb)
 
 	__qdf_frag_count_dec(__qdf_nbuf_get_nr_frags(skb));
 
-	skb_new = skb_unshare(skb, GFP_ATOMIC);
+	if (skb_shared(skb)) {
+		skb_new = skb_clone(skb, GFP_ATOMIC);
+		kfree_skb(skb);
+	} else {
+		skb_new = skb;
+	}
 	if (skb_new)
 		__qdf_frag_count_inc(__qdf_nbuf_get_nr_frags(skb_new));
 

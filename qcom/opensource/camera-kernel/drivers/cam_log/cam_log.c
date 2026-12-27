@@ -268,7 +268,8 @@ static ssize_t cameralog_write(struct file *fp, const char *buff, size_t length,
 	}
 	s_last_caller_uid = from_kuid(&init_user_ns, caller_task->cred->uid);
 	s_last_caller_pid = task_pid_nr(caller_task);
-	strncpy(s_last_message, s_write_buf.m_camlog_message, bytes_wirte);
+	strscpy(s_last_message, s_write_buf.m_camlog_message,
+		min_t(size_t, bytes_wirte + 1, sizeof(s_last_message)));
 	if (debugLevel > 0) {
 		pr_debug("cameralog message kfifo   len:%d",
 			 kfifo_len(&message_kfifo));
