@@ -2028,7 +2028,9 @@ static inline void __qdf_flow_get_ipv6_dst_addr(struct flow_keys *flow,
 	memcpy(buf, &flow->addrs.v6addrs.dst, sizeof(flow->addrs.v6addrs.dst));
 }
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 15, 0))
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 15, 0)) || \
+	(LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 120) && \
+	 LINUX_VERSION_CODE < KERNEL_VERSION(6, 13, 0))
 /**
  * __qdf_nbuf_flow_get_ports() - extract the upper layer ports
  * @skb: Pointer to network buffer
