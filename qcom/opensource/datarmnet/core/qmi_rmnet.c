@@ -1482,7 +1482,7 @@ void qmi_rmnet_work_init(void *port)
 		return;
 
 	rmnet_ps_wq = alloc_workqueue("rmnet_powersave_work",
-				      WQ_CPU_INTENSIVE, 1);
+				      WQ_PERCPU | WQ_CPU_INTENSIVE, 1);
 
 	if (!rmnet_ps_wq)
 		return;

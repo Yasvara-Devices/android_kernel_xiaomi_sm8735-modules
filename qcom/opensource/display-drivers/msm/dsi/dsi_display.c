@@ -600,7 +600,7 @@ static void dsi_display_register_te_irq(struct dsi_display *display)
 				TLMM_GPIO_CFG_LEN), TLMM_GPIO_CFG_OFFSET);
 
 	rc = devm_request_irq(dev, te_irq, dsi_display_panel_te_irq_handler,
-			      IRQF_TRIGGER_FALLING | IRQF_ONESHOT,
+			      IRQF_TRIGGER_FALLING,
 			      "TE_GPIO", display);
 
 	/* Restore TE gpio configuration after IRQ registration */

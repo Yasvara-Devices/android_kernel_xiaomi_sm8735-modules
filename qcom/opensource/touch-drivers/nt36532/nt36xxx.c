@@ -4264,7 +4264,7 @@ static int32_t nvt_ts_probe(struct spi_device *client)
 #if NVT_TOUCH_ESD_PROTECT
 	INIT_DELAYED_WORK(&nvt_esd_check_work, nvt_esd_check_func);
 	nvt_esd_check_wq =
-		alloc_workqueue("nvt_esd_check_wq", WQ_MEM_RECLAIM, 1);
+		alloc_workqueue("nvt_esd_check_wq", WQ_PERCPU | WQ_MEM_RECLAIM, 1);
 	if (!nvt_esd_check_wq) {
 		NVT_ERR("nvt_esd_check_wq create workqueue failed\n");
 		ret = -ENOMEM;

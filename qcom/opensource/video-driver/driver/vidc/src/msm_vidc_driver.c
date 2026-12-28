@@ -3159,6 +3159,8 @@ static int vb2q_init(struct msm_vidc_inst *inst,
 	q->mem_ops = core->vb2_mem_ops;
 	q->drv_priv = inst;
 	q->copy_timestamp = 1;
+	if (!q->lock)
+		q->lock = &inst->ctx_q_lock;
 	rc = vb2_queue_init(q);
 	if (rc)
 		i_vpr_e(inst, "%s: vb2_queue_init failed for type %d\n",

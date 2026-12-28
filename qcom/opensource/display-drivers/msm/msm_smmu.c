@@ -587,8 +587,9 @@ static int msm_smmu_probe(struct platform_device *pdev)
 	dma_set_max_seg_size(client->dev, (unsigned int)DMA_BIT_MASK(32));
 	dma_set_seg_boundary(client->dev, (unsigned long)DMA_BIT_MASK(64));
 
-	iommu_set_fault_handler(client->domain,
-			msm_smmu_fault_handler, (void *)client);
+	if (client->domain && client->domain->cookie_type == IOMMU_COOKIE_NONE)
+		iommu_set_fault_handler(client->domain,
+				msm_smmu_fault_handler, (void *)client);
 
 	DRM_INFO("Created domain %s, secure=%d\n",
 			domain->label, domain->secure);

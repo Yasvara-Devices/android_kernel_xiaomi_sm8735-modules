@@ -32,6 +32,7 @@
 #include <linux/version.h>
 
 #include <drm/drm_atomic_helper.h>
+#include <drm/drm_atomic_state_helper.h>
 #include <drm/drm_atomic.h>
 #include <drm/drm_crtc.h>
 #include <drm/drm_fixed.h>
@@ -1120,20 +1121,22 @@ dp_mst_drm_fixed_connector_init(struct dp_display *dp_display,
 				struct drm_encoder *encoder);
 
 static const struct drm_bridge_funcs dp_mst_bridge_ops = {
-	.attach              = dp_mst_bridge_attach,
-	.mode_fixup          = dp_mst_bridge_mode_fixup,
-	.atomic_pre_enable   = dp_mst_bridge_pre_enable,
-	.atomic_enable       = dp_mst_bridge_enable,
-	.atomic_disable      = dp_mst_bridge_disable,
-	.atomic_post_disable = dp_mst_bridge_post_disable,
-	.mode_set            = dp_mst_bridge_mode_set,
+	.attach                 = dp_mst_bridge_attach,
+	.mode_fixup             = dp_mst_bridge_mode_fixup,
+	.atomic_pre_enable      = dp_mst_bridge_pre_enable,
+	.atomic_enable          = dp_mst_bridge_enable,
+	.atomic_disable         = dp_mst_bridge_disable,
+	.atomic_post_disable    = dp_mst_bridge_post_disable,
+	.atomic_create_state    = drm_atomic_helper_bridge_create_state,
+	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
+	.atomic_destroy_state   = drm_atomic_helper_bridge_destroy_state,
+	.mode_set               = dp_mst_bridge_mode_set,
 };
 
 int dp_mst_drm_bridge_init(void *data, struct drm_encoder *encoder)
 {
 	int rc = 0;
 	struct dp_mst_bridge *bridge = NULL;
-	struct dp_mst_bridge_state *state;
 	struct drm_device *dev;
 	struct dp_display *display = data;
 	struct msm_drm_private *priv = NULL;
@@ -1158,14 +1161,19 @@ int dp_mst_drm_bridge_init(void *data, struct drm_encoder *encoder)
 
 	dev = display->drm_dev;
 	bridge->display = display;
+	INIT_LIST_HEAD(&bridge->base.list);
+	bridge->base.container = bridge;
+	kref_init(&bridge->base.refcount);
 	bridge->base.funcs = &dp_mst_bridge_ops;
 	bridge->base.encoder = encoder;
+	drm_bridge_add(&bridge->base);
 
 	priv = dev->dev_private;
 
 	rc = drm_bridge_attach(encoder, &bridge->base, NULL, 0);
 	if (rc) {
 		DP_ERR("failed to attach bridge, rc=%d\n", rc);
+		drm_bridge_remove(&bridge->base);
 		goto end;
 	}
 
@@ -1175,7 +1183,6 @@ int dp_mst_drm_bridge_init(void *data, struct drm_encoder *encoder)
 					 &dp_mst_bridge_state_funcs);
 	if (rc)
 		goto end;
-	(void)state;
 
 	DP_MST_DEBUG("mst drm bridge init. bridge id:%d\n", i);
 
@@ -1191,7 +1198,6 @@ int dp_mst_drm_bridge_init(void *data, struct drm_encoder *encoder)
 				bridge->encoder);
 		if (bridge->fixed_connector == NULL) {
 			DP_ERR("failed to create fixed connector\n");
-			kfree(state);
 			rc = -ENOMEM;
 			goto end;
 		}

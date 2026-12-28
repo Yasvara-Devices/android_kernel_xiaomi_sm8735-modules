@@ -4,6 +4,7 @@
  */
 
 
+#include <drm/drm_atomic_state_helper.h>
 #include <drm/drm_bridge.h>
 #include "hdmi_drm.h"
 #include "hdmi_debug.h"
@@ -639,13 +640,16 @@ end:
 }
 
 static const struct drm_bridge_funcs hdmi_bridge_ops = {
-	.attach              = hdmi_bridge_attach,
-	.mode_fixup          = hdmi_bridge_mode_fixup,
-	.atomic_pre_enable   = hdmi_bridge_pre_enable,
-	.atomic_enable       = hdmi_bridge_enable,
-	.atomic_disable      = hdmi_bridge_disable,
-	.atomic_post_disable = hdmi_bridge_post_disable,
-	.mode_set            = hdmi_bridge_mode_set,
+	.attach                 = hdmi_bridge_attach,
+	.mode_fixup             = hdmi_bridge_mode_fixup,
+	.atomic_pre_enable      = hdmi_bridge_pre_enable,
+	.atomic_enable          = hdmi_bridge_enable,
+	.atomic_disable         = hdmi_bridge_disable,
+	.atomic_post_disable    = hdmi_bridge_post_disable,
+	.atomic_create_state    = drm_atomic_helper_bridge_create_state,
+	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
+	.atomic_destroy_state   = drm_atomic_helper_bridge_destroy_state,
+	.mode_set               = hdmi_bridge_mode_set,
 };
 
 
@@ -659,29 +663,30 @@ int hdmi_drm_bridge_init(void *data, struct drm_encoder *encoder,
 	struct hdmi_display *display = data;
 	struct msm_drm_private *priv = NULL;
 
-	bridge = kzalloc(sizeof(*bridge), GFP_KERNEL);
-	if (!bridge) {
-		rc = -ENOMEM;
+	dev = display->drm_dev;
+	bridge = devm_drm_bridge_alloc(dev->dev, struct hdmi_bridge, base,
+				       &hdmi_bridge_ops);
+	if (IS_ERR(bridge)) {
+		rc = PTR_ERR(bridge);
 		goto error;
 	}
 
-	dev = display->drm_dev;
 	bridge->display = display;
-	bridge->base.funcs = &hdmi_bridge_ops;
 	bridge->base.encoder = encoder;
+	drm_bridge_add(&bridge->base);
 
 	priv = dev->dev_private;
 
 	rc = drm_bridge_attach(encoder, &bridge->base, NULL, 0);
 	if (rc) {
 		HDMI_ERR("failed to attach bridge, rc=%d\n", rc);
-		goto error_free_bridge;
+		goto error_remove_bridge;
 	}
 
 	rc = display->request_irq(display);
 	if (rc) {
 		HDMI_ERR("request_irq failed, rc=%d\n", rc);
-		goto error_free_bridge;
+		goto error_remove_bridge;
 	}
 
 	priv->bridges[priv->num_bridges++] = &bridge->base;
@@ -692,8 +697,8 @@ int hdmi_drm_bridge_init(void *data, struct drm_encoder *encoder,
 	display->max_dsc_count = max_dsc_count;
 
 	return 0;
-error_free_bridge:
-	kfree(bridge);
+error_remove_bridge:
+	drm_bridge_remove(&bridge->base);
 error:
 
 	return rc;
@@ -704,6 +709,7 @@ void hdmi_drm_bridge_deinit(void *data)
 	struct hdmi_display *display = data;
 	struct hdmi_bridge *bridge = display->bridge;
 
-	kfree(bridge);
+	if (bridge)
+		drm_bridge_remove(&bridge->base);
 
 }

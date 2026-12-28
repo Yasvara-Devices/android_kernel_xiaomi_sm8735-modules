@@ -523,8 +523,9 @@ static int msm_vidc_setup_context_bank(struct msm_vidc_core *core,
 	dma_set_max_seg_size(dev, (unsigned int)DMA_BIT_MASK(32));
 	dma_set_seg_boundary(dev, (unsigned long)DMA_BIT_MASK(64));
 
-	iommu_set_fault_handler(cb->domain,
-		msm_vidc_smmu_fault_handler, (void *)core);
+	if (cb->domain && cb->domain->cookie_type == IOMMU_COOKIE_NONE)
+		iommu_set_fault_handler(cb->domain,
+			msm_vidc_smmu_fault_handler, (void *)core);
 
 	d_vpr_h(
 		"%s: name %s addr start %x size %x secure %d dma_coherant %d "
