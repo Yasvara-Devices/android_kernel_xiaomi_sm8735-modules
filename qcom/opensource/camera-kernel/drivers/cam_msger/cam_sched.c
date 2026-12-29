@@ -366,8 +366,7 @@ static void xmi_sched_newidle_balance(void *unused, struct rq *this_rq,
 				      struct rq_flags *rf, int *pulled_task,
 				      int *done)
 {
-	unsigned int this_cpu = get_cpu();
-	put_cpu();
+	unsigned int this_cpu = raw_smp_processor_id();
 
 	switch_disable_and_exec(SCD_ENABLE) return;
 

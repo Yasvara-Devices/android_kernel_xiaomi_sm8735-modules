@@ -3041,62 +3041,48 @@ static void _sde_crtc_dest_scaler_setup(struct drm_crtc *crtc)
 	}
 }
 
-/* This will put all frame data buffers from (and including) start_idx */
-static void _sde_crtc_put_frame_data_buffers_from(struct sde_crtc *sde_crtc, uint32_t start_idx)
+static void _sde_crtc_free_frame_data_buffer(struct sde_frame_data_buffer *buf)
 {
-	struct sde_frame_data_buffer *buf;
-	int i;
-
-	if (start_idx >= SDE_FRAME_DATA_BUFFER_MAX)
+	if (!buf)
 		return;
 
-	for (i = start_idx; i < SDE_FRAME_DATA_BUFFER_MAX; i++) {
-		buf = sde_crtc->frame_data.buf[i];
-		if (!buf)
-			break;
-
-		if (buf->fb)
-			drm_framebuffer_put(buf->fb);
-		msm_gem_put_buffer(buf->gem);
-
-		kfree(buf);
-		sde_crtc->frame_data.buf[i] = NULL;
-		sde_crtc->frame_data.cnt--;
-	}
-
-	if (sde_crtc->frame_data.idx >= sde_crtc->frame_data.cnt)
-		sde_crtc->frame_data.idx = 0;
+	if (buf->fb)
+		drm_framebuffer_put(buf->fb);
+	msm_gem_put_buffer(buf->gem);
+	kfree(buf);
 }
 
-static int _sde_crtc_get_frame_data_buffer(struct drm_crtc *crtc, uint32_t fd)
+static struct sde_frame_data_buffer *_sde_crtc_alloc_frame_data_buffer(
+		struct drm_crtc *crtc, uint32_t fd)
 {
-	struct sde_crtc *sde_crtc;
 	struct sde_frame_data_buffer *buf;
-
-	sde_crtc = to_sde_crtc(crtc);
 
 	buf = kzalloc(sizeof(struct sde_frame_data_buffer), GFP_KERNEL);
 	if (!buf)
-		return -ENOMEM;
-
-	sde_crtc->frame_data.buf[sde_crtc->frame_data.cnt] = buf;
-	sde_crtc->frame_data.cnt++;
+		return NULL;
 
 	buf->fd = fd;
 	buf->fb = drm_framebuffer_lookup(crtc->dev, NULL, fd);
 	if (!buf->fb) {
 		SDE_ERROR("unable to get fb");
-		return -EINVAL;
+		goto err;
 	}
 
 	buf->gem = msm_framebuffer_bo(buf->fb, 0);
 	if (!buf->gem) {
 		SDE_ERROR("unable to get drm gem");
-		return -EINVAL;
+		goto err;
 	}
 
-	return msm_gem_get_buffer(buf->gem, crtc->dev, buf->fb,
-			sizeof(struct sde_drm_frame_data_packet));
+	if (msm_gem_get_buffer(buf->gem, crtc->dev, buf->fb,
+			sizeof(struct sde_drm_frame_data_packet)))
+		goto err;
+
+	return buf;
+
+err:
+	_sde_crtc_free_frame_data_buffer(buf);
+	return NULL;
 }
 
 static void _sde_crtc_set_frame_data_buffers(struct drm_crtc *crtc,
@@ -3104,7 +3090,8 @@ static void _sde_crtc_set_frame_data_buffers(struct drm_crtc *crtc,
 {
 	struct sde_crtc *sde_crtc;
 	struct sde_drm_frame_data_buffers_ctrl ctrl;
-	uint32_t old_cnt;
+	struct sde_frame_data_buffer *tmp_bufs[SDE_FRAME_DATA_BUFFER_MAX] = { 0 };
+	uint32_t tmp_cnt = 0;
 	int i, ret;
 
 	if (!crtc || !cstate || !usr)
@@ -3118,32 +3105,52 @@ static void _sde_crtc_set_frame_data_buffers(struct drm_crtc *crtc,
 		return;
 	}
 
-	spin_lock(&sde_crtc->frame_data_lock);
-
 	if (!ctrl.num_buffers) {
 		SDE_DEBUG("clearing frame data buffers");
-		_sde_crtc_put_frame_data_buffers_from(sde_crtc, 0);
-		goto exit;
+		spin_lock(&sde_crtc->frame_data_lock);
+		for (i = 0; i < SDE_FRAME_DATA_BUFFER_MAX; i++) {
+			if (!sde_crtc->frame_data.buf[i])
+				break;
+			tmp_bufs[tmp_cnt++] = sde_crtc->frame_data.buf[i];
+			sde_crtc->frame_data.buf[i] = NULL;
+		}
+		sde_crtc->frame_data.cnt = 0;
+		sde_crtc->frame_data.idx = 0;
+		spin_unlock(&sde_crtc->frame_data_lock);
+
+		for (i = 0; i < tmp_cnt; i++)
+			_sde_crtc_free_frame_data_buffer(tmp_bufs[i]);
+		return;
 	}
 
-	if (ctrl.num_buffers + sde_crtc->frame_data.cnt > SDE_FRAME_DATA_BUFFER_MAX) {
-		SDE_ERROR("invalid number of buffers %d, cur num:%d", ctrl.num_buffers,
-				sde_crtc->frame_data.cnt);
-		goto exit;
+	if (ctrl.num_buffers > SDE_FRAME_DATA_BUFFER_MAX) {
+		SDE_ERROR("invalid number of buffers %d", ctrl.num_buffers);
+		return;
 	}
 
-	old_cnt = sde_crtc->frame_data.cnt;
 	for (i = 0; i < ctrl.num_buffers; i++) {
-		if (_sde_crtc_get_frame_data_buffer(crtc, ctrl.fds[i])) {
+		tmp_bufs[i] = _sde_crtc_alloc_frame_data_buffer(crtc, ctrl.fds[i]);
+		if (!tmp_bufs[i]) {
 			SDE_ERROR("unable to set buffer for fd %d", ctrl.fds[i]);
-			_sde_crtc_put_frame_data_buffers_from(sde_crtc, old_cnt);
-			break;
+			for (tmp_cnt = 0; tmp_cnt < i; tmp_cnt++)
+				_sde_crtc_free_frame_data_buffer(tmp_bufs[tmp_cnt]);
+			return;
 		}
 	}
 
-exit:
+	spin_lock(&sde_crtc->frame_data_lock);
+	if (ctrl.num_buffers + sde_crtc->frame_data.cnt > SDE_FRAME_DATA_BUFFER_MAX) {
+		SDE_ERROR("invalid number of buffers %d, cur num:%d", ctrl.num_buffers,
+				sde_crtc->frame_data.cnt);
+		spin_unlock(&sde_crtc->frame_data_lock);
+		for (i = 0; i < ctrl.num_buffers; i++)
+			_sde_crtc_free_frame_data_buffer(tmp_bufs[i]);
+		return;
+	}
+
+	for (i = 0; i < ctrl.num_buffers; i++)
+		sde_crtc->frame_data.buf[sde_crtc->frame_data.cnt++] = tmp_bufs[i];
 	spin_unlock(&sde_crtc->frame_data_lock);
-	return;
 }
 
 static void _sde_crtc_frame_data_notify(struct drm_crtc *crtc,
@@ -4363,9 +4370,11 @@ static struct dma_fence *_sde_plane_get_input_hw_fence(struct drm_plane *plane)
 		} else if (test_bit(SYNX_HW_FENCE_FLAG_ENABLED_BIT, &fence->flags)) {
 			input_hw_fence = fence;
 
+			rcu_read_lock();
 			SDE_DEBUG("input hwfence ctx:%llu seqno:%llu f:0x%lx timeline:%s\n",
 				fence->context, fence->seqno, fence->flags,
-				fence->ops->get_timeline_name(fence));
+				dma_fence_timeline_name(fence));
+			rcu_read_unlock();
 		}
 
 		SDE_EVT32_VERBOSE(DRMID(plane), fence->flags);

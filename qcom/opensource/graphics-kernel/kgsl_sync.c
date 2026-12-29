@@ -425,12 +425,18 @@ static int _add_fence_event(struct kgsl_device *device,
 /* Only to be used if creating a related event failed */
 static void kgsl_sync_cancel(struct kgsl_sync_fence *kfence)
 {
-	spin_lock(&kfence->parent->lock);
+	unsigned long flags;
+	bool put_fence = false;
+
+	spin_lock_irqsave(&kfence->parent->lock, flags);
 	if (!list_empty(&kfence->child_list)) {
 		list_del_init(&kfence->child_list);
-		dma_fence_put(&kfence->fence);
+		put_fence = true;
 	}
-	spin_unlock(&kfence->parent->lock);
+	spin_unlock_irqrestore(&kfence->parent->lock, flags);
+
+	if (put_fence)
+		dma_fence_put(&kfence->fence);
 }
 
 /**
@@ -744,8 +750,10 @@ static void kgsl_count_hw_fences(struct kgsl_drawobj_sync_event *event, struct d
 
 void kgsl_get_fence_name(struct dma_fence *f, char *name, u32 max_size)
 {
-	scnprintf(name, max_size, "%s %s: %llu", f->ops->get_driver_name(f),
-			f->ops->get_timeline_name(f), f->seqno);
+	rcu_read_lock();
+	scnprintf(name, max_size, "%s %s: %llu", dma_fence_driver_name(f),
+			dma_fence_timeline_name(f), f->seqno);
+	rcu_read_unlock();
 }
 void kgsl_get_fence_info(struct kgsl_drawobj_sync_event *event)
 {

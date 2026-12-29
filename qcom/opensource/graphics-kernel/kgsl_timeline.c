@@ -563,6 +563,7 @@ long kgsl_ioctl_timeline_destroy(struct kgsl_device_private *dev_priv,
 	struct kgsl_timeline_fence *fence, *tmp;
 	struct kgsl_timeline *timeline;
 	struct list_head temp;
+	unsigned long flags;
 	u32 *param = data;
 
 	if (*param == 0)
@@ -590,12 +591,12 @@ long kgsl_ioctl_timeline_destroy(struct kgsl_device_private *dev_priv,
 
 	INIT_LIST_HEAD(&temp);
 
-	spin_lock(&timeline->fence_lock);
+	spin_lock_irqsave(&timeline->fence_lock, flags);
 	list_for_each_entry_safe(fence, tmp, &timeline->fences, node)
 		if (!kref_get_unless_zero(&fence->base.refcount))
 			list_del_init(&fence->node);
 	list_replace_init(&timeline->fences, &temp);
-	spin_unlock(&timeline->fence_lock);
+	spin_unlock_irqrestore(&timeline->fence_lock, flags);
 
 	spin_lock_irq(&timeline->lock);
 	list_for_each_entry_safe(fence, tmp, &temp, node) {

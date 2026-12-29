@@ -34,6 +34,7 @@ int mi_disp_open(struct inode *inode, struct file *file)
 {
 	struct disp_feature_client *client;
 	struct disp_feature *df = mi_get_disp_feature();
+	unsigned long flags;
 
 	client = kzalloc(sizeof(*client), GFP_KERNEL);
 	if (!client)
@@ -43,16 +44,16 @@ int mi_disp_open(struct inode *inode, struct file *file)
 	INIT_LIST_HEAD(&client->link);
 	init_waitqueue_head(&client->event_wait);
 	memset(client->disp, 0, sizeof(client->disp));
-
-	spin_lock(&df->client_spinlock);
-	list_add_tail(&client->link, &df->client_list);
-	spin_unlock(&df->client_spinlock);
-
 	INIT_LIST_HEAD(&client->event_list);
 	mutex_init(&client->event_lock);
 	mutex_init(&client->client_lock);
 	/* set aside 4k for event buffer */
 	client->event_space = 4096;
+
+	spin_lock_irqsave(&df->client_spinlock, flags);
+	list_add_tail(&client->link, &df->client_list);
+	spin_unlock_irqrestore(&df->client_spinlock, flags);
+
 	file->private_data = client;
 
 	return 0;

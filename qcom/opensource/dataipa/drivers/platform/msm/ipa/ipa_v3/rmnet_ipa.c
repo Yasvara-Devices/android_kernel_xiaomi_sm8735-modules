@@ -4026,6 +4026,10 @@ static int ipa3_lcl_mdm_ssr_notifier_cb(struct notifier_block *this,
 		 * enabled targets. */
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 14, 0))
 		IPAWANINFO("rmnet_ipa unregister_netdev\n");
+		if (ipa3_ctx->rmnet_napi_enable && rmnet_ipa3_ctx->wwan_priv) {
+			napi_disable(&rmnet_ipa3_ctx->wwan_priv->napi);
+			ipa3_ctx->rmnet_napi_enable = false;
+		}
 		if (IPA_NETDEV())
 			unregister_netdev(IPA_NETDEV());
 		ipa3_wwan_deregister_netdev_pm_client();

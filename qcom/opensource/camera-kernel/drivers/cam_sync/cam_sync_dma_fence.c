@@ -337,8 +337,10 @@ static struct dma_fence *cam_dma_fence_get_fence_from_sync_file(
 		goto end;
 	}
 
-	__cam_dma_fence_init_row(dma_fence->ops->get_driver_name(dma_fence),
+	rcu_read_lock();
+	__cam_dma_fence_init_row(dma_fence_driver_name(dma_fence),
 		dma_fence, fd, idx, true);
+	rcu_read_unlock();
 	*dma_fence_row_idx = idx;
 	CAM_DBG(CAM_DMA_FENCE,
 		"External dma fence with fd: %d seqno: %llu ref_cnt: %u updated in tbl",
